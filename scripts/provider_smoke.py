@@ -268,8 +268,37 @@ def check_tts_edge(out_dir):
     return result(name, "LIVE_VERIFIED", **out)
 
 
+def check_tts_sarvam(client, out_dir):
+    """Sarvam Bulbul TTS with the provider's default stock speaker (no cloning)."""
+    name = "tts:sarvam"
+    if not os.getenv("SARVAM_API_KEY"):
+        return result(name, "NOT_CONFIGURED", "SARVAM_API_KEY missing")
+    import base64
+    model = os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")  # v2 deprecated by Sarvam (2026-12-05)
+    out = {"model": model}
+    for lang, text in (("en", "Hello, I am here with you."), ("ta", "வணக்கம், நான் உங்களுடன் இருக்கிறேன்.")):
+        try:
+            r, ms = timed(client.post, "https://api.sarvam.ai/text-to-speech",
+                          headers={"api-subscription-key": os.environ["SARVAM_API_KEY"]},
+                          json={"text": text, "target_language_code": f"{lang}-IN", "model": model})
+            r.raise_for_status()
+            data = base64.b64decode(r.json()["audios"][0])
+        except httpx.HTTPStatusError as e:
+            code = e.response.status_code
+            kind = "QUOTA/RATE LIMIT" if code == 429 else "AUTH" if code in (401, 403) else f"HTTP {code}"
+            return result(name, "FAILED", kind, **out)
+        except Exception as e:  # noqa: BLE001
+            return result(name, "FAILED", type(e).__name__, **out)
+        if not _is_audio(data):
+            return result(name, "FAILED", f"{lang}: not audio bytes", **out)
+        if out_dir:
+            (Path(out_dir) / f"tts_sarvam_{lang}.wav").write_bytes(data)
+        out.update({f"{lang}_ms": ms, f"{lang}_bytes": len(data), f"{lang}_speaker": "default"})
+    return result(name, "LIVE_VERIFIED", **out)
+
+
 def check_tts_keyed(provider):
-    key_var = {"sarvam": "SARVAM_API_KEY", "azure": "AZURE_SPEECH_KEY"}[provider]
+    key_var = {"azure": "AZURE_SPEECH_KEY"}[provider]
     if not os.getenv(key_var):
         return result(f"tts:{provider}", "NOT_CONFIGURED", f"{key_var} missing")
     return result(f"tts:{provider}", "UNVERIFIED", "credential present; live TTS test not run by this script yet")
@@ -374,7 +403,7 @@ def main() -> int:
             if a.only_llm:
                 return report(results, a.json)
             results += [check_stt(client, p, samples) for p in ("groq", "sarvam", "faster_whisper")]
-            results += [check_tts_keyed("sarvam"), check_tts_keyed("azure")]
+            results += [check_tts_sarvam(client, a.out), check_tts_keyed("azure")]
             results.append(result("tts:edge_tts", "UNVERIFIED", "skipped (--no-keyless)")
                            if a.no_keyless else check_tts_edge(a.out))
             results += [check_sqlite(), check_chroma(client), check_neo4j()]
