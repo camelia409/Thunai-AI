@@ -4,7 +4,7 @@
   "note": "Fictional data for mock development and contract tests. Not real patients.",
   "cases": [
     {
-      "name": "confirm_simulated_release",
+      "name": "confirm_recorded_release_blocked",
       "endpoint": "POST /v1/support/legacy/lgm_demo0001/confirm",
       "caller": {
         "role": "trusted_contact",
@@ -24,7 +24,7 @@
         "schema": "LegacyConfirmResponse",
         "body": {
           "legacy_id": "lgm_demo0001",
-          "status": "released_simulated",
+          "status": "sealed",
           "events": [
             {
               "id": "dse_demo0001",
@@ -37,9 +37,9 @@
             {
               "id": "dse_demo0002",
               "legacy_id": "lgm_demo0001",
-              "event_type": "release_simulated",
+              "event_type": "release_blocked",
               "simulated": true,
-              "reason": "Simulation only; nothing was sent.",
+              "reason": "Prototype: release blocked; check-in and release-consent conditions not implemented.",
               "occurred_at": "2026-12-05T12:00:00Z"
             }
           ]

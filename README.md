@@ -38,10 +38,20 @@ See `CLAUDE.md` and `docs/CODE_OWNERSHIP.md`.
   `DATA_ARCHITECTURE.md`, `MODULE_BOUNDARIES.md`, `INTEGRATION_WORKFLOW.md`, `SAFETY_AND_PRIVACY.md`.
 - Frontend shell: see `frontend/README.md` (`flutter test`).
 
-## Current limitations
-- Only `/health` and temporary `/v1/*/status` development endpoints exist;
-  product endpoints are documented and mocked (fixtures), not implemented.
-- Auth, LLM gateway, guardrails, storage, LangGraph, voice, dashboard and
-  legacy messages are **not implemented** (placeholders only).
-- AI/memory/voice dependencies are declared as optional extras and not installed.
-- `frontend/` is a minimal Flutter shell with placeholder feature screens.
+## Proof-of-concept demo (mock mode)
+```powershell
+.\.venv\Scripts\python.exe scripts\poc_demo.py
+.\.venv\Scripts\python.exe scripts\issue_demo_token.py patient_a   # prototype token for a synthetic user
+```
+
+## Current status (v0.1.0-foundation)
+- All contract endpoints exist and run in **mock mode**: deterministic mock LLM,
+  mock STT/TTS (silent audio, flagged `mock: true`), in-memory memory store,
+  in-memory SQLite for support data (lost on restart).
+- Prototype-only demo auth (signed, expiring tokens for 4 synthetic users).
+- LangGraph conversation workflow with prototype keyword guardrails
+  (en / Tamil / code-mixed) - **not clinically validated**.
+- Legacy release is **always blocked**: confirmations are recorded, nothing is
+  released or sent (check-in and release-consent conditions not built yet).
+- Not yet integrated: live LLM/STT/TTS providers, ChromaDB, Neo4j, Flutter
+  screens. Provider feasibility: `docs/PROVIDER_MATRIX.md`.

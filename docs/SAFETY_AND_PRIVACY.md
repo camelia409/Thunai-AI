@@ -27,6 +27,7 @@
 - Release requires an explicit confirmation by the assigned trusted contact.
   **Absence or inactivity never triggers release.**
 - Release is **simulated**: a `DeliverySimulationEvent` is recorded; nothing is sent.
+- F05 status: release is **blocked entirely** (`release_blocked` event) until check-in and release-consent conditions are implemented.
 - Revoked → confirmation blocked (409, `release_blocked` event). Deleted → audio erased, 404.
 
 ## Prototype limits

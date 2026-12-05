@@ -70,6 +70,10 @@ stateDiagram-v2
 ```
 Confirm on `revoked` → 409 INVALID_STATE (+ `release_blocked` event); on `deleted` → 404.
 
+**Implementation status (F05):** the `sealed → released_simulated` transition is
+**disabled**. A valid confirmation records `confirmation_received` + `release_blocked`
+and the message stays `sealed` until check-in and patient release-consent conditions exist.
+
 ## ChromaDB (P1)
 - Collection `memories`; one document per `MemoryRecord`.
 - Metadata: `patient_id`, `kind`, `language`, `source_turn_id`, `created_at` (epoch), `expires_at` (epoch or 0), `deleted` (bool).

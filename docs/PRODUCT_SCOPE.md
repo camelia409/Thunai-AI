@@ -35,4 +35,4 @@ message delivery; voice cloning; microservices; production deployment.
 ## Status legend used across docs
 **Documented** (designed here) · **Mocked** (fixture in `contracts/fixtures/`) ·
 **Implemented** (code exists) · **Tested** (automated test passes).
-At F03: `/health` is implemented+tested; product endpoints are documented+mocked only.
+At v0.1.0-foundation (F05): all contract endpoints are implemented in mock mode and tested; live providers are not integrated; legacy release is blocked.
