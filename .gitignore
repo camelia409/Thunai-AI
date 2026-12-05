@@ -1,0 +1,62 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials*.json
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Flutter / Dart
+frontend/**/.dart_tool/
+frontend/**/.flutter-plugins*
+frontend/**/build/
+.packages
+
+# Local data, databases, recordings
+data/*
+!data/.gitkeep
+*.db
+*.sqlite
+*.sqlite3
+chroma/
+recordings/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+tmp_audio/
+
+# Logs
+logs/
+*.log
+
+# Model weights
+models/
+*.bin
+*.gguf
+*.safetensors
+*.pt
+*.onnx
+
+# Build artifacts
+build/
+dist/
+
+# Claude
+.claude/worktrees/
+.claude/settings.local.json

@@ -1,0 +1,30 @@
+[project]
+name = "thunai-ai"
+version = "0.1.0"
+description = "Multilingual, voice-first emotional companion for cancer patients (prototype)."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+# Planned - NOT installed in F02. Abi approves any change.
+ai = ["langgraph", "langchain-core"]
+memory = ["chromadb"]
+graph = ["neo4j"]
+voice = ["faster-whisper"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+addopts = "--import-mode=importlib -q"
