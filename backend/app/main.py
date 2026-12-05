@@ -1,24 +1,46 @@
-"""FastAPI entry point (owner: Abi)."""
+"""FastAPI entry point and dependency wiring (owner: Abi).
+
+Modules never import each other: main.py builds each service against the
+shared interfaces in core/contracts and injects them via app.state.
+"""
+import os
+
 from fastapi import FastAPI
 
+from app.core import errors
+from app.core.auth.tokens import signing_secret
 from app.core.config import get_settings
+from app.core.guardrails.prototype import PrototypeGuardrails
+from app.core.llm.gateway import build_gateway
+from app.core.storage.memory import InMemoryMemoryStore
 from app.modules.conversation.router import router as conversation_router
+from app.modules.conversation.service import ConversationServiceImpl
+from app.modules.support.repository import SupportRepository
 from app.modules.support.router import router as support_router
+from app.modules.support.service import SupportService
+from app.modules.voice.providers import MockSTT, MockTTS
 from app.modules.voice.router import router as voice_router
+from app.modules.voice.service import VoiceService
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    signing_secret()  # fail fast on an insecure secret outside demo environments
     app = FastAPI(title=settings.app_name, version=settings.version)
+    errors.install(app)
+
+    support = SupportService(SupportRepository(os.getenv("THUNAI_SUPPORT_DB", ":memory:")))
+    gateway = build_gateway(settings.mock_mode, settings.llm_provider, settings.llm_fallback_providers)
+    app.state.support_service = support
+    app.state.voice_service = VoiceService(stt=MockSTT(), tts=MockTTS())  # live adapters: Janet
+    app.state.conversation_service = ConversationServiceImpl(
+        gateway=gateway, guardrails=PrototypeGuardrails(), memory=InMemoryMemoryStore(),
+        emotion_sink=support)  # EmotionEventSink implemented by support
 
     @app.get("/health", tags=["health"])
     def health() -> dict:
-        return {
-            "status": "ok",
-            "service": "thunai-ai",
-            "version": settings.version,
-            "mock_mode": settings.mock_mode,
-        }
+        return {"status": "ok", "service": "thunai-ai", "version": settings.version,
+                "mock_mode": settings.mock_mode}
 
     app.include_router(conversation_router)
     app.include_router(voice_router)

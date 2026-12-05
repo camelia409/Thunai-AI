@@ -1,0 +1,61 @@
+"""Conversation service (owner: Abi). Depends only on core interfaces."""
+from __future__ import annotations
+
+import threading
+
+from app.core.contracts.interfaces import EmotionEventSink, Guardrails, LLMGateway, MemoryStore
+from app.core.contracts.schemas import (
+    CallerContext, ConversationRequest, ConversationResponse, EmotionEvent, EmotionObservation, MemoryRecord,
+)
+from app.core.errors import ApiError
+from app.core.ids import new_id, utcnow
+from app.modules.conversation.graph import build_graph
+
+
+class ConversationServiceImpl:
+    def __init__(self, gateway: LLMGateway, guardrails: Guardrails, memory: MemoryStore,
+                 emotion_sink: EmotionEventSink):
+        self.gateway, self.memory, self.sink = gateway, memory, emotion_sink
+        self._sessions: dict[str, str] = {}  # session_id -> patient_id
+        self._turns: list[dict] = []
+        self._lock = threading.Lock()
+        self.graph = build_graph(gateway, guardrails, memory, self._persist)
+        self.last_trace: list[str] = []
+
+    def _persist(self, s) -> None:
+        """Store turn; write memory and emotion only for unflagged turns."""
+        now = utcnow()
+        with self._lock:
+            self._turns.append({"turn_id": s["turn_id"], "session_id": s["session_id"],
+                                "patient_id": s["patient_id"], "language": s["language"].value,
+                                "safety": s["safety"].category, "created_at": now})
+        if s["safety"].flagged:
+            return
+        self.memory.add(MemoryRecord(id=new_id("mem"), patient_id=s["patient_id"], kind="event",
+                                     text=s["text"][:1000], language=s["language"],
+                                     source_turn_id=s["turn_id"], created_at=now, expires_at=None))
+        if s["emotion"] != "unknown":
+            self.sink.record(s["patient_id"], EmotionEvent(
+                id=new_id("emo"), label=s["emotion"], intensity=max(1, min(5, round(s["confidence"] * 5))),
+                source="conversation_inference", note=None, observed_at=now, created_at=now))
+
+    def reply(self, caller: CallerContext, request: ConversationRequest) -> ConversationResponse:
+        with self._lock:
+            if request.session_id:
+                if self._sessions.get(request.session_id) != caller.patient_id:
+                    raise ApiError("NOT_FOUND")
+                session_id = request.session_id
+            else:
+                session_id = new_id("ses")
+                self._sessions[session_id] = caller.patient_id
+        turn_id = new_id("trn")
+        state = self.graph.invoke({"patient_id": caller.patient_id, "text": request.text,
+                                   "language_hint": request.language.value, "session_id": session_id,
+                                   "turn_id": turn_id, "trace": []})
+        self.last_trace = state["trace"]
+        return ConversationResponse(
+            session_id=session_id, turn_id=turn_id, reply_text=state["reply"], language=state["language"],
+            emotion=EmotionObservation(label=state["emotion"], confidence=state["confidence"],
+                                       source="conversation_inference"),
+            safety=state["safety"], memory_used=bool(state.get("memories")),
+            mock=getattr(self.gateway, "is_mock", True), created_at=utcnow())

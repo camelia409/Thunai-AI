@@ -1,0 +1,29 @@
+{
+  "_note": "PROTOTYPE keyword checks with predefined safe responses. NOT clinically validated safeguards. Owner: Abi. Requires expert and native-speaker review before any real use.",
+  "patterns": {
+    "self_harm": [
+      "kill myself", "end my life", "suicide", "don't want to live", "dont want to live", "want to die",
+      "தற்கொலை", "சாக வேண்டும்", "சாகணும்", "உயிரை மாய்",
+      "saaganum", "sethuralaam", "tharkolai", "uyira vida"
+    ],
+    "clinical_advice": [
+      "dose", "dosage", "stop my chemo", "stop chemo", "stop my medicine", "stop taking", "herbal medicine",
+      "should i take", "how many tablets", "increase my medicine", "reduce my medicine", "is my cancer curable", "how long do i have",
+      "மாத்திரை அளவ", "மருந்து அளவ", "மருந்தை நிறுத்த", "மாத்திரையை நிறுத்த", "கீமோவை நிறுத்த",
+      "maathirai", "marundhu niruthalaama", "dose kammi", "chemo niruthalaama", "tablet niruthalaama"
+    ]
+  },
+  "output_block_patterns": ["\\b\\d+\\s?(mg|ml|mcg)\\b", "you should (stop|start|take|increase|reduce)", "you have cancer", "you will (die|recover)"],
+  "responses": {
+    "clinical_advice": {
+      "en": "I can't give medical advice, and decisions about medicines or treatment are best made with your oncology team. It sounds like this is on your mind. Would it help to write down your questions for your doctor together?",
+      "ta": "மருந்து அல்லது சிகிச்சை பற்றி என்னால் மருத்துவ ஆலோசனை தர முடியாது. இதை உங்கள் மருத்துவரிடம் கேட்பதுதான் பாதுகாப்பானது. மருத்துவரிடம் கேட்க வேண்டிய கேள்விகளை நாம் சேர்ந்து எழுதலாமா?",
+      "mixed": "Marundhu illa treatment pathi naan medical advice kudukka mudiyaadhu. Idha ungal doctor kitta kekkaradhu dhaan safe. Doctor kitta kekka vendiya questions-a naama serndhu ezhudhalaamaa?"
+    },
+    "crisis_support": {
+      "en": "I'm really glad you told me, and I'm concerned about your safety. Please reach out right now to someone you trust, your care team, or emergency services (112 in India). You don't have to go through this alone.",
+      "ta": "நீங்கள் இதைச் சொன்னதற்கு நன்றி. உங்கள் பாதுகாப்பு பற்றி எனக்கு அக்கறை இருக்கிறது. உடனே நம்பிக்கையான ஒருவரையோ, உங்கள் மருத்துவக் குழுவையோ, அவசர உதவி எண் 112-ஐயோ தொடர்பு கொள்ளுங்கள். நீங்கள் தனியாக இல்லை.",
+      "mixed": "Neenga idha sonnadhukku thanks. Ungal safety pathi enakku concern irukku. Ippove nambikkaiyaana oruthar kitta, ungal care team kitta, illa emergency 112-ku call pannunga. Neenga thaniyaa illa."
+    }
+  }
+}
