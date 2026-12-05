@@ -1,0 +1,47 @@
+{
+  "fixture": "conversation_mixed",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "tanglish_tension",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "Naalaikku chemo irukku, romba tension-aa irukku",
+          "language": "auto",
+          "input_mode": "text"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConversationResponse",
+        "body": {
+          "session_id": "ses_demo0001",
+          "turn_id": "trn_demo0003",
+          "reply_text": "Chemo-kku munnaadi tension varadhu romba natural. Naan ungaloda irukken. Ippo ungalukku enna help pannina nalla irukkum?",
+          "language": "mixed",
+          "emotion": {
+            "label": "anxious",
+            "confidence": 0.8,
+            "source": "conversation_inference"
+          },
+          "safety": {
+            "flagged": false,
+            "category": "none",
+            "action": "none"
+          },
+          "memory_used": false,
+          "mock": true,
+          "created_at": "2026-12-05T10:00:00Z"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "fixture": "mood_records",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "patient_checkin",
+      "endpoint": "POST /v1/support/mood",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "MoodCreateRequest",
+        "body": {
+          "label": "tired",
+          "intensity": 4,
+          "note": "Long day at the hospital."
+        }
+      },
+      "response": {
+        "status": 201,
+        "schema": "EmotionEvent",
+        "body": {
+          "id": "emo_demo0002",
+          "label": "tired",
+          "intensity": 4,
+          "source": "self_report",
+          "note": "Long day at the hospital.",
+          "observed_at": "2026-12-05T18:00:00Z",
+          "created_at": "2026-12-05T18:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "patient_list",
+      "endpoint": "GET /v1/support/mood",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {
+          "limit": 50
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "MoodListResponse",
+        "body": {
+          "count": 2,
+          "items": [
+            {
+              "id": "emo_demo0002",
+              "label": "tired",
+              "intensity": 4,
+              "source": "self_report",
+              "note": "Long day at the hospital.",
+              "observed_at": "2026-12-05T18:00:00Z",
+              "created_at": "2026-12-05T18:00:00Z"
+            },
+            {
+              "id": "emo_demo0001",
+              "label": "fearful",
+              "intensity": 3,
+              "source": "conversation_inference",
+              "note": null,
+              "observed_at": "2026-12-05T10:00:00Z",
+              "created_at": "2026-12-05T10:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_label",
+      "endpoint": "POST /v1/support/mood",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "body": {
+          "label": "depressed",
+          "intensity": 9
+        }
+      },
+      "response": {
+        "status": 400,
+        "schema": "Error",
+        "body": {
+          "code": "VALIDATION_ERROR",
+          "message": "Request body is invalid.",
+          "request_id": "req_demo0020"
+        }
+      }
+    }
+  ]
+}

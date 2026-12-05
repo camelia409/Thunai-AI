@@ -1,0 +1,55 @@
+{
+  "fixture": "consent_revoked",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "patient_revokes",
+      "endpoint": "PUT /v1/support/consent",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConsentUpdateRequest",
+        "body": {
+          "scope": "mood_sharing",
+          "granted": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConsentState",
+        "body": {
+          "scope": "mood_sharing",
+          "granted": false,
+          "grantee_role": "caregiver",
+          "version": 3,
+          "updated_at": "2026-12-05T11:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "caregiver_denied",
+      "endpoint": "GET /v1/support/mood",
+      "caller": {
+        "role": "caregiver",
+        "user_id": "usr_demo_cg01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {}
+      },
+      "response": {
+        "status": 403,
+        "schema": "Error",
+        "body": {
+          "code": "CONSENT_REQUIRED",
+          "message": "The patient has not shared this information.",
+          "request_id": "req_demo0030"
+        }
+      }
+    }
+  ]
+}

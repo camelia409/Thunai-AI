@@ -1,0 +1,37 @@
+{
+  "fixture": "voice_transcribe_valid",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "tamil_utterance",
+      "endpoint": "POST /v1/voice/transcribe",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "multipart": {
+          "audio": {
+            "format": "webm",
+            "bytes": 48213,
+            "duration_ms": 2800
+          },
+          "language": "auto"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "TranscriptionResponse",
+        "body": {
+          "transcript": "இன்று எனக்கு ரொம்ப பயமா இருக்கு",
+          "language": "ta",
+          "confidence": 0.91,
+          "duration_ms": 2800,
+          "mock": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "fixture": "voice_transcribe_invalid",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "unsupported_format",
+      "endpoint": "POST /v1/voice/transcribe",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "multipart": {
+          "audio": {
+            "format": "avi",
+            "bytes": 1200
+          },
+          "language": "en"
+        }
+      },
+      "response": {
+        "status": 415,
+        "schema": "Error",
+        "body": {
+          "code": "UNSUPPORTED_MEDIA_TYPE",
+          "message": "Audio format is not supported.",
+          "request_id": "req_demo0010"
+        }
+      }
+    },
+    {
+      "name": "too_large",
+      "endpoint": "POST /v1/voice/transcribe",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "multipart": {
+          "audio": {
+            "format": "wav",
+            "bytes": 15728640
+          },
+          "language": "ta"
+        }
+      },
+      "response": {
+        "status": 413,
+        "schema": "Error",
+        "body": {
+          "code": "PAYLOAD_TOO_LARGE",
+          "message": "Audio exceeds the allowed size or length.",
+          "request_id": "req_demo0011"
+        }
+      }
+    },
+    {
+      "name": "missing_token",
+      "endpoint": "POST /v1/voice/transcribe",
+      "caller": null,
+      "request": {
+        "multipart": {
+          "audio": {
+            "format": "wav",
+            "bytes": 32000
+          }
+        }
+      },
+      "response": {
+        "status": 401,
+        "schema": "Error",
+        "body": {
+          "code": "UNAUTHENTICATED",
+          "message": "Authentication required.",
+          "request_id": "req_demo0012"
+        }
+      }
+    }
+  ]
+}

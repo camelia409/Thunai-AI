@@ -1,0 +1,37 @@
+{
+  "fixture": "voice_speak",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "tamil_tts",
+      "endpoint": "POST /v1/voice/speak",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "SpeechRequest",
+        "body": {
+          "text": "நான் உங்களுடன் இருக்கிறேன்.",
+          "language": "ta",
+          "voice": "stock_female",
+          "format": "mp3"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "SpeechResponse",
+        "body": {
+          "audio_id": "aud_demo0001",
+          "audio_url": "/v1/voice/audio/aud_demo0001",
+          "format": "mp3",
+          "duration_ms": 2100,
+          "expires_at": "2026-12-05T10:05:00Z",
+          "mock": true
+        }
+      }
+    }
+  ]
+}

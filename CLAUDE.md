@@ -17,8 +17,9 @@ Full table: `docs/CODE_OWNERSHIP.md`. Edit only paths you own; request changes
 to anything else from its owner (shared files → Abi).
 
 ## Workflow
-- One repository, one `main` branch. **No feature branches.** Pull/rebase on
-  `main` before committing; commit small, focused changes inside your paths.
+- One repository, one `main` branch. **No feature branches.** Start from the
+  accepted commit, commit locally inside your paths, deliver via `git format-patch`
+  to Abi; only Abi applies patches and pushes `main` (see `docs/INTEGRATION_WORKFLOW.md`).
 - **GCAO** for every task: **G**oal → **C**ontext → **A**ction → **O**utput
   (report actual results, not expected ones).
 - No destructive Git operations (no force-push, `reset --hard`, history rewrite).
@@ -27,6 +28,10 @@ to anything else from its owner (shared files → Abi).
 Frozen prefixes: `/v1/conversation/*` (Abi), `/v1/voice/*` (Janet),
 `/v1/support/*` (Rishi), `/health` (Abi). No other prefixes. Do not change an
 existing request/response shape without updating `contracts/` with Abi.
+The frozen contract is `contracts/openapi.yaml`, mirrored by
+`backend/app/core/contracts/` and checked against `contracts/fixtures/` by
+`backend/tests/integration/test_contracts.py`. Modules never import each other;
+cross-module calls use the Protocols in `core/contracts/interfaces.py`.
 
 ## Mock-first development
 Mock mode is the default (`THUNAI_MOCK_MODE=true`). The app must boot and all

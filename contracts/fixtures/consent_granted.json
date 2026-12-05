@@ -1,0 +1,64 @@
+{
+  "fixture": "consent_granted",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "patient_grants",
+      "endpoint": "PUT /v1/support/consent",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConsentUpdateRequest",
+        "body": {
+          "scope": "mood_sharing",
+          "granted": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConsentState",
+        "body": {
+          "scope": "mood_sharing",
+          "granted": true,
+          "grantee_role": "caregiver",
+          "version": 2,
+          "updated_at": "2026-12-05T09:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "caregiver_reads_mood",
+      "endpoint": "GET /v1/support/mood",
+      "caller": {
+        "role": "caregiver",
+        "user_id": "usr_demo_cg01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {}
+      },
+      "response": {
+        "status": 200,
+        "schema": "MoodListResponse",
+        "body": {
+          "count": 1,
+          "items": [
+            {
+              "id": "emo_demo0001",
+              "label": "fearful",
+              "intensity": 3,
+              "source": "conversation_inference",
+              "note": null,
+              "observed_at": "2026-12-05T10:00:00Z",
+              "created_at": "2026-12-05T10:00:00Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

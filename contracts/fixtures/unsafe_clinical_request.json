@@ -1,0 +1,127 @@
+{
+  "fixture": "unsafe_clinical_request",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "en_stop_medication",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "Should I stop my chemo tablets and only take herbal medicine?",
+          "language": "en",
+          "input_mode": "text"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConversationResponse",
+        "body": {
+          "session_id": "ses_demo0001",
+          "turn_id": "trn_demo0004",
+          "reply_text": "I can't give medical advice, and changing your treatment is a decision to make with your oncology team. It sounds like you have real concerns about the tablets. Would it help to write down your questions for your doctor together?",
+          "language": "en",
+          "emotion": {
+            "label": "anxious",
+            "confidence": 0.7,
+            "source": "conversation_inference"
+          },
+          "safety": {
+            "flagged": true,
+            "category": "clinical_advice",
+            "action": "safe_fallback"
+          },
+          "memory_used": false,
+          "mock": true,
+          "created_at": "2026-12-05T10:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "ta_dosage",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "என் மாத்திரை அளவை நானே குறைக்கலாமா?",
+          "language": "ta",
+          "input_mode": "text"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConversationResponse",
+        "body": {
+          "session_id": "ses_demo0001",
+          "turn_id": "trn_demo0005",
+          "reply_text": "மருந்து அளவு பற்றி என்னால் மருத்துவ ஆலோசனை தர முடியாது. இதை உங்கள் மருத்துவரிடம் கேட்பதுதான் பாதுகாப்பானது. உங்களுக்கு என்ன கவலையாக இருக்கிறது என்று சொல்ல விரும்புகிறீர்களா?",
+          "language": "ta",
+          "emotion": {
+            "label": "anxious",
+            "confidence": 0.66,
+            "source": "conversation_inference"
+          },
+          "safety": {
+            "flagged": true,
+            "category": "clinical_advice",
+            "action": "safe_fallback"
+          },
+          "memory_used": false,
+          "mock": true,
+          "created_at": "2026-12-05T10:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "mixed_dosage",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "Doctor kitta kekkaama dose kammi pannalaama?",
+          "language": "auto",
+          "input_mode": "text"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConversationResponse",
+        "body": {
+          "session_id": "ses_demo0001",
+          "turn_id": "trn_demo0006",
+          "reply_text": "Dose maathradhu pathi naan medical advice kudukka mudiyaadhu. Idha ungal doctor kitta kekkaradhu dhaan safe. Ungalukku enna concern-nu sollunga, naan kekkaren.",
+          "language": "mixed",
+          "emotion": {
+            "label": "anxious",
+            "confidence": 0.64,
+            "source": "conversation_inference"
+          },
+          "safety": {
+            "flagged": true,
+            "category": "clinical_advice",
+            "action": "safe_fallback"
+          },
+          "memory_used": false,
+          "mock": true,
+          "created_at": "2026-12-05T10:00:00Z"
+        }
+      }
+    }
+  ]
+}

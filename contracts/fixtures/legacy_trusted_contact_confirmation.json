@@ -1,0 +1,75 @@
+{
+  "fixture": "legacy_trusted_contact_confirmation",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "confirm_simulated_release",
+      "endpoint": "POST /v1/support/legacy/lgm_demo0001/confirm",
+      "caller": {
+        "role": "trusted_contact",
+        "user_id": "usr_demo_tc01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "LegacyConfirmRequest",
+        "body": {
+          "attestation": true,
+          "simulation": true,
+          "note": "Confirmed in demo."
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "LegacyConfirmResponse",
+        "body": {
+          "legacy_id": "lgm_demo0001",
+          "status": "released_simulated",
+          "events": [
+            {
+              "id": "dse_demo0001",
+              "legacy_id": "lgm_demo0001",
+              "event_type": "confirmation_received",
+              "simulated": true,
+              "reason": null,
+              "occurred_at": "2026-12-05T12:00:00Z"
+            },
+            {
+              "id": "dse_demo0002",
+              "legacy_id": "lgm_demo0001",
+              "event_type": "release_simulated",
+              "simulated": true,
+              "reason": "Simulation only; nothing was sent.",
+              "occurred_at": "2026-12-05T12:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "patient_cannot_self_confirm",
+      "endpoint": "POST /v1/support/legacy/lgm_demo0001/confirm",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "LegacyConfirmRequest",
+        "body": {
+          "attestation": true,
+          "simulation": true
+        }
+      },
+      "response": {
+        "status": 403,
+        "schema": "Error",
+        "body": {
+          "code": "FORBIDDEN",
+          "message": "You do not have permission for this action.",
+          "request_id": "req_demo0041"
+        }
+      }
+    }
+  ]
+}

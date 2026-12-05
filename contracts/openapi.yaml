@@ -1,0 +1,772 @@
+openapi: 3.1.0
+info:
+  title: Thunai AI API
+  version: 1.0.0-frozen
+  description: |
+    Frozen product API contract (F03). Owner of this file: Abi.
+    Changes require Abi's approval and a contract-test update.
+
+    * Patient identity is derived ONLY from the verified bearer token
+      (claims `sub`, `role`, `patient_id`). Requests never carry a patient ID;
+      unknown fields are rejected (`additionalProperties: false`).
+    * Resources outside the caller's patient scope return 404 NOT_FOUND
+      (no existence leak). A role not allowed on an endpoint returns 403.
+    * Errors always use the `Error` envelope. No stack traces, exception text
+      or patient data appear in errors.
+    * Emotion labels are observations, never diagnoses. No medical advice.
+    * Legacy delivery is SIMULATED only. Absence never triggers release.
+    * Temporary development endpoints (`GET /v1/{conversation,voice,support}/status`)
+      are NOT part of this contract and will be removed before release.
+    * Status in F03: contract documented and mocked via fixtures; product
+      endpoints are not yet implemented.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development (mock mode)
+security:
+  - bearerAuth: []
+tags:
+  - name: health
+    description: "Owner: Abi"
+  - name: conversation
+    description: "Owner: Abi"
+  - name: voice
+    description: "Owner: Janet"
+  - name: support
+    description: "Owner: Rishi"
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      x-owner: Abi
+      security: []
+      summary: Liveness and mode check (implemented).
+      responses:
+        "200":
+          description: Service is up.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+              example: { status: ok, service: thunai-ai, version: 0.1.0, mock_mode: true }
+
+  /v1/conversation/reply:
+    post:
+      tags: [conversation]
+      operationId: createConversationReply
+      x-owner: Abi
+      x-roles: [patient]
+      summary: Empathetic reply to one patient turn (text or transcribed voice).
+      description: |
+        Runs input guardrails -> LangGraph pipeline -> output guardrails.
+        Unsafe clinical requests return a safe fallback with `safety.action=safe_fallback`.
+        `session_id` omitted starts a new session owned by the caller's patient.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConversationRequest" }
+            example: { text: "I feel scared about tomorrow's scan.", language: auto, input_mode: text }
+      responses:
+        "200":
+          description: Reply generated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversationResponse" }
+              example:
+                session_id: ses_demo0001
+                turn_id: trn_demo0001
+                reply_text: "It makes sense to feel scared before a scan. I'm here with you. What worries you most?"
+                language: en
+                emotion: { label: fearful, confidence: 0.82, source: conversation_inference }
+                safety: { flagged: false, category: none, action: none }
+                memory_used: false
+                mock: true
+                created_at: "2026-12-05T10:00:00Z"
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503": { $ref: "#/components/responses/ProviderUnavailable" }
+
+  /v1/voice/transcribe:
+    post:
+      tags: [voice]
+      operationId: transcribeAudio
+      x-owner: Janet
+      x-roles: [patient]
+      summary: Speech-to-text for one utterance.
+      description: |
+        Max upload 10 MB and 60 s. Formats: wav, webm (opus), ogg (opus), m4a (aac), mp3.
+        Audio is written only to a temp file, deleted immediately after transcription
+        (and on any error), and never persisted or logged.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/TranscriptionRequest" }
+            encoding:
+              audio:
+                contentType: audio/wav, audio/webm, audio/ogg, audio/mp4, audio/mpeg
+      responses:
+        "200":
+          description: Transcript produced.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TranscriptionResponse" }
+              example: { transcript: "இன்று எனக்கு ரொம்ப பயமா இருக்கு", language: ta, confidence: 0.91, duration_ms: 2800, mock: true }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/ProviderUnavailable" }
+
+  /v1/voice/speak:
+    post:
+      tags: [voice]
+      operationId: synthesizeSpeech
+      x-owner: Janet
+      x-roles: [patient]
+      summary: Text-to-speech with a stock voice (no voice cloning).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SpeechRequest" }
+            example: { text: "நான் உங்களுடன் இருக்கிறேன்.", language: ta, voice: stock_female, format: mp3 }
+      responses:
+        "200":
+          description: Audio generated; fetch via `audio_url` before `expires_at` (TTL 300 s).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpeechResponse" }
+              example:
+                audio_id: aud_demo0001
+                audio_url: /v1/voice/audio/aud_demo0001
+                format: mp3
+                duration_ms: 2100
+                expires_at: "2026-12-05T10:05:00Z"
+                mock: true
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/ProviderUnavailable" }
+
+  /v1/voice/audio/{audio_id}:
+    get:
+      tags: [voice]
+      operationId: getSynthesizedAudio
+      x-owner: Janet
+      x-roles: [patient]
+      summary: Download synthesized audio (owner-scoped, expires after 300 s).
+      parameters:
+        - $ref: "#/components/parameters/AudioId"
+      responses:
+        "200":
+          description: Audio bytes.
+          content:
+            audio/mpeg: { schema: { type: string, contentMediaType: audio/mpeg } }
+            audio/wav: { schema: { type: string, contentMediaType: audio/wav } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/support/mood:
+    get:
+      tags: [support]
+      operationId: listMood
+      x-owner: Rishi
+      x-roles: [patient, caregiver]
+      summary: Emotion observations for the caller's patient scope.
+      description: |
+        Patient: own records. Caregiver: only if the patient has granted
+        `mood_sharing`; otherwise 403 CONSENT_REQUIRED. Revocation takes effect immediately.
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Records, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MoodListResponse" }
+              example:
+                items:
+                  - { id: emo_demo0001, label: anxious, intensity: 3, source: self_report, note: null, observed_at: "2026-12-05T08:00:00Z", created_at: "2026-12-05T08:00:01Z" }
+                count: 1
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [support]
+      operationId: createMood
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Patient self-reports a mood check-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoodCreateRequest" }
+            example: { label: tired, intensity: 4, note: "Long day at the hospital." }
+      responses:
+        "201":
+          description: Recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmotionEvent" }
+              example: { id: emo_demo0002, label: tired, intensity: 4, source: self_report, note: "Long day at the hospital.", observed_at: "2026-12-05T18:00:00Z", created_at: "2026-12-05T18:00:00Z" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/support/consent:
+    get:
+      tags: [support]
+      operationId: getConsent
+      x-owner: Rishi
+      x-roles: [patient, caregiver]
+      summary: Current consent state for the caller's patient scope.
+      responses:
+        "200":
+          description: Consent states (one per scope).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConsentListResponse" }
+              example:
+                items:
+                  - { scope: mood_sharing, granted: true, grantee_role: caregiver, version: 2, updated_at: "2026-12-05T09:00:00Z" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [support]
+      operationId: updateConsent
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Patient grants or revokes a sharing scope (append-only history).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsentUpdateRequest" }
+            example: { scope: mood_sharing, granted: false }
+      responses:
+        "200":
+          description: Updated state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConsentState" }
+              example: { scope: mood_sharing, granted: false, grantee_role: caregiver, version: 3, updated_at: "2026-12-05T11:00:00Z" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/support/legacy:
+    get:
+      tags: [support]
+      operationId: listLegacy
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: The patient's own legacy messages (deleted ones excluded).
+      responses:
+        "200":
+          description: Messages.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegacyListResponse" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [support]
+      operationId: createLegacy
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Upload an original patient-recorded legacy message as a draft.
+      description: |
+        Audio must be the patient's own original recording (attested by
+        `original_recording=true`). No synthesis, editing or voice cloning.
+        Same audio limits as /v1/voice/transcribe but max 5 minutes.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/LegacyCreateRequest" }
+      responses:
+        "201":
+          description: Draft created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegacyMessage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /v1/support/legacy/{legacy_id}:
+    patch:
+      tags: [support]
+      operationId: updateLegacy
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Edit metadata or transition state (seal / revoke).
+      parameters:
+        - $ref: "#/components/parameters/LegacyId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegacyUpdateRequest" }
+            example: { action: seal, trusted_contact_id: tct_demo0001 }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegacyMessage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+    delete:
+      tags: [support]
+      operationId: deleteLegacy
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Permanently erase audio; keep a content-free tombstone. Blocks any release.
+      parameters:
+        - $ref: "#/components/parameters/LegacyId"
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/support/legacy/{legacy_id}/confirm:
+    post:
+      tags: [support]
+      operationId: confirmLegacyRelease
+      x-owner: Rishi
+      x-roles: [trusted_contact]
+      summary: Trusted contact confirmation -> SIMULATED release event only.
+      description: |
+        Only the trusted contact assigned to a `sealed` message may confirm.
+        Nothing is sent to anyone; a `DeliverySimulationEvent` is recorded.
+        Revoked or deleted messages return 409 / 404 and are never released.
+      parameters:
+        - $ref: "#/components/parameters/LegacyId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LegacyConfirmRequest" }
+            example: { attestation: true, simulation: true }
+      responses:
+        "200":
+          description: Simulated release recorded.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegacyConfirmResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Prototype: HS256 JWT minted for SYNTHETIC users by a local dev script
+        (no login endpoint in the prototype). Claims: sub, role, patient_id, exp.
+
+  parameters:
+    LegacyId:
+      name: legacy_id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Id" }
+    AudioId:
+      name: audio_id
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Id" }
+
+  responses:
+    ValidationError:
+      description: Request failed validation.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: VALIDATION_ERROR, message: "Request body is invalid.", request_id: req_demo0001 }
+    Unauthenticated:
+      description: Missing, expired or invalid token.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: UNAUTHENTICATED, message: "Authentication required.", request_id: req_demo0002 }
+    Forbidden:
+      description: Role not permitted, or consent not granted.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: CONSENT_REQUIRED, message: "The patient has not shared this information.", request_id: req_demo0003 }
+    NotFound:
+      description: Resource does not exist in the caller's patient scope.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: NOT_FOUND, message: "Resource not found.", request_id: req_demo0004 }
+    InvalidState:
+      description: Transition not allowed from the current state.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: INVALID_STATE, message: "This action is not allowed in the current state.", request_id: req_demo0005 }
+    PayloadTooLarge:
+      description: Upload exceeds size or duration limit.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: PAYLOAD_TOO_LARGE, message: "Audio exceeds the allowed size or length.", request_id: req_demo0006 }
+    UnsupportedMediaType:
+      description: Audio format not supported.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: UNSUPPORTED_MEDIA_TYPE, message: "Audio format is not supported.", request_id: req_demo0007 }
+    RateLimited:
+      description: Too many requests.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: RATE_LIMITED, message: "Please wait a moment and try again.", request_id: req_demo0008 }
+    ProviderUnavailable:
+      description: All configured providers failed (after fallback).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: PROVIDER_UNAVAILABLE, message: "The service is temporarily unavailable.", request_id: req_demo0009 }
+
+  schemas:
+    Id:
+      type: string
+      pattern: "^[a-z]{3}_[A-Za-z0-9_]{4,40}$"
+      description: Prefixed opaque ID, e.g. ses_, trn_, emo_, lgm_, tct_, aud_, usr_, pat_, dse_, mem_, req_.
+    Timestamp:
+      type: string
+      format: date-time
+      description: ISO-8601 UTC with Z suffix.
+    Language:
+      type: string
+      enum: [ta, en, mixed, auto]
+      description: Requested language; auto = detect.
+    ResolvedLanguage:
+      type: string
+      enum: [ta, en, mixed]
+    Emotion:
+      type: string
+      enum: [calm, happy, hopeful, grateful, sad, anxious, fearful, angry, lonely, tired, overwhelmed, unknown]
+      description: Controlled vocabulary. An observation, not a diagnosis.
+    EmotionSource:
+      type: string
+      enum: [self_report, conversation_inference]
+    Role:
+      type: string
+      enum: [patient, caregiver, trusted_contact]
+    ConsentScope:
+      type: string
+      enum: [mood_sharing, conversation_summary_sharing]
+      description: conversation_summary_sharing is P1 (defined, not used in P0).
+    InputAudioFormat:
+      type: string
+      enum: [wav, webm, ogg, m4a, mp3]
+    OutputAudioFormat:
+      type: string
+      enum: [mp3, wav]
+    StockVoice:
+      type: string
+      enum: [stock_female, stock_male]
+      description: Provider stock voices only. Voice cloning is prohibited.
+    LegacyStatus:
+      type: string
+      enum: [draft, sealed, revoked, released_simulated, deleted]
+    ErrorCode:
+      type: string
+      enum:
+        - VALIDATION_ERROR
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CONSENT_REQUIRED
+        - NOT_FOUND
+        - INVALID_STATE
+        - PAYLOAD_TOO_LARGE
+        - UNSUPPORTED_MEDIA_TYPE
+        - RATE_LIMITED
+        - PROVIDER_UNAVAILABLE
+        - INTERNAL_ERROR
+
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message, request_id]
+      properties:
+        code: { $ref: "#/components/schemas/ErrorCode" }
+        message: { type: string, maxLength: 200, description: "Generic, user-safe text. No exception details or patient data." }
+        request_id: { $ref: "#/components/schemas/Id" }
+
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, service, version, mock_mode]
+      properties:
+        status: { type: string, enum: [ok] }
+        service: { type: string }
+        version: { type: string }
+        mock_mode: { type: boolean }
+
+    CallerContext:
+      type: object
+      description: INTERNAL ONLY. Built by core/auth from verified token claims. Never accepted from clients.
+      additionalProperties: false
+      required: [user_id, role, patient_id]
+      properties:
+        user_id: { $ref: "#/components/schemas/Id" }
+        role: { $ref: "#/components/schemas/Role" }
+        patient_id: { $ref: "#/components/schemas/Id" }
+
+    EmotionObservation:
+      type: object
+      additionalProperties: false
+      required: [label, confidence, source]
+      properties:
+        label: { $ref: "#/components/schemas/Emotion" }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        source: { $ref: "#/components/schemas/EmotionSource" }
+
+    SafetyResult:
+      type: object
+      additionalProperties: false
+      required: [flagged, category, action]
+      properties:
+        flagged: { type: boolean }
+        category: { type: string, enum: [none, clinical_advice, self_harm, abuse, other] }
+        action: { type: string, enum: [none, safe_fallback, crisis_support] }
+
+    ConversationRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 2000 }
+        language: { $ref: "#/components/schemas/Language" }
+        input_mode: { type: string, enum: [text, voice], default: text }
+        session_id: { $ref: "#/components/schemas/Id" }
+
+    ConversationResponse:
+      type: object
+      additionalProperties: false
+      required: [session_id, turn_id, reply_text, language, emotion, safety, memory_used, mock, created_at]
+      properties:
+        session_id: { $ref: "#/components/schemas/Id" }
+        turn_id: { $ref: "#/components/schemas/Id" }
+        reply_text: { type: string, minLength: 1, maxLength: 2000 }
+        language: { $ref: "#/components/schemas/ResolvedLanguage" }
+        emotion: { $ref: "#/components/schemas/EmotionObservation" }
+        safety: { $ref: "#/components/schemas/SafetyResult" }
+        memory_used: { type: boolean }
+        mock: { type: boolean }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+
+    TranscriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [audio]
+      properties:
+        audio: { type: string, contentMediaType: application/octet-stream, description: "Max 10 MB, max 60 s." }
+        language: { $ref: "#/components/schemas/Language" }
+
+    TranscriptionResponse:
+      type: object
+      additionalProperties: false
+      required: [transcript, language, confidence, duration_ms, mock]
+      properties:
+        transcript: { type: string, maxLength: 2000 }
+        language: { $ref: "#/components/schemas/ResolvedLanguage" }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        duration_ms: { type: integer, minimum: 0, maximum: 60000 }
+        mock: { type: boolean }
+
+    SpeechRequest:
+      type: object
+      additionalProperties: false
+      required: [text, language]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        language: { $ref: "#/components/schemas/ResolvedLanguage" }
+        voice: { $ref: "#/components/schemas/StockVoice" }
+        format: { $ref: "#/components/schemas/OutputAudioFormat" }
+
+    SpeechResponse:
+      type: object
+      additionalProperties: false
+      required: [audio_id, audio_url, format, duration_ms, expires_at, mock]
+      properties:
+        audio_id: { $ref: "#/components/schemas/Id" }
+        audio_url: { type: string, pattern: "^/v1/voice/audio/[a-z]{3}_[A-Za-z0-9_]{4,40}$" }
+        format: { $ref: "#/components/schemas/OutputAudioFormat" }
+        duration_ms: { type: integer, minimum: 0 }
+        expires_at: { $ref: "#/components/schemas/Timestamp" }
+        mock: { type: boolean }
+
+    EmotionEvent:
+      type: object
+      additionalProperties: false
+      required: [id, label, intensity, source, note, observed_at, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        label: { $ref: "#/components/schemas/Emotion" }
+        intensity: { type: integer, minimum: 1, maximum: 5 }
+        source: { $ref: "#/components/schemas/EmotionSource" }
+        note: { type: [string, "null"], maxLength: 500 }
+        observed_at: { $ref: "#/components/schemas/Timestamp" }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+
+    MoodCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [label, intensity]
+      properties:
+        label: { $ref: "#/components/schemas/Emotion" }
+        intensity: { type: integer, minimum: 1, maximum: 5 }
+        note: { type: string, maxLength: 500 }
+        observed_at: { $ref: "#/components/schemas/Timestamp" }
+
+    MoodListResponse:
+      type: object
+      additionalProperties: false
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/EmotionEvent" }, maxItems: 200 }
+        count: { type: integer, minimum: 0 }
+
+    ConsentState:
+      type: object
+      additionalProperties: false
+      required: [scope, granted, grantee_role, version, updated_at]
+      properties:
+        scope: { $ref: "#/components/schemas/ConsentScope" }
+        granted: { type: boolean }
+        grantee_role: { type: string, enum: [caregiver] }
+        version: { type: integer, minimum: 1 }
+        updated_at: { $ref: "#/components/schemas/Timestamp" }
+
+    ConsentListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ConsentState" } }
+
+    ConsentUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [scope, granted]
+      properties:
+        scope: { $ref: "#/components/schemas/ConsentScope" }
+        granted: { type: boolean }
+
+    MemoryRecord:
+      type: object
+      description: INTERNAL ONLY (core/storage). Not exposed by any endpoint.
+      additionalProperties: false
+      required: [id, patient_id, kind, text, language, source_turn_id, created_at, expires_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        patient_id: { $ref: "#/components/schemas/Id" }
+        kind: { type: string, enum: [fact, preference, event, emotion_summary] }
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        language: { $ref: "#/components/schemas/ResolvedLanguage" }
+        source_turn_id: { type: [string, "null"] }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        expires_at: { type: [string, "null"], format: date-time }
+
+    LegacyMessage:
+      type: object
+      additionalProperties: false
+      required: [id, title, language, status, trusted_contact_id, release_condition, audio_format, duration_ms, created_at, updated_at, sealed_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        language: { $ref: "#/components/schemas/ResolvedLanguage" }
+        status: { $ref: "#/components/schemas/LegacyStatus" }
+        trusted_contact_id: { type: [string, "null"] }
+        release_condition: { type: string, enum: [trusted_contact_confirmation], description: "Absence/inactivity is never a condition." }
+        audio_format: { $ref: "#/components/schemas/InputAudioFormat" }
+        duration_ms: { type: integer, minimum: 1, maximum: 300000 }
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        updated_at: { $ref: "#/components/schemas/Timestamp" }
+        sealed_at: { type: [string, "null"], format: date-time }
+
+    LegacyListResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/LegacyMessage" } }
+
+    LegacyCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [audio, title, language, original_recording]
+      properties:
+        audio: { type: string, contentMediaType: application/octet-stream, description: "Max 10 MB, max 5 min." }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        language: { $ref: "#/components/schemas/ResolvedLanguage" }
+        trusted_contact_id: { $ref: "#/components/schemas/Id" }
+        original_recording: { type: boolean, const: true, description: "Patient attests this is their own unaltered recording." }
+
+    LegacyUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        trusted_contact_id: { $ref: "#/components/schemas/Id" }
+        action: { type: string, enum: [seal, revoke], description: "seal: draft->sealed (needs trusted_contact_id). revoke: draft|sealed->revoked." }
+
+    LegacyConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [attestation, simulation]
+      properties:
+        attestation: { type: boolean, const: true }
+        simulation: { type: boolean, const: true }
+        note: { type: string, maxLength: 300 }
+
+    DeliverySimulationEvent:
+      type: object
+      additionalProperties: false
+      required: [id, legacy_id, event_type, simulated, reason, occurred_at]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        legacy_id: { $ref: "#/components/schemas/Id" }
+        event_type: { type: string, enum: [confirmation_received, release_simulated, release_blocked] }
+        simulated: { type: boolean, const: true }
+        reason: { type: [string, "null"], maxLength: 200 }
+        occurred_at: { $ref: "#/components/schemas/Timestamp" }
+
+    LegacyConfirmResponse:
+      type: object
+      additionalProperties: false
+      required: [legacy_id, status, events]
+      properties:
+        legacy_id: { $ref: "#/components/schemas/Id" }
+        status: { $ref: "#/components/schemas/LegacyStatus" }
+        events: { type: array, minItems: 1, items: { $ref: "#/components/schemas/DeliverySimulationEvent" } }

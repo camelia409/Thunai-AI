@@ -1,0 +1,80 @@
+{
+  "fixture": "cross_patient_denial",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "other_patient_legacy_patch",
+      "endpoint": "PATCH /v1/support/legacy/lgm_demo0001",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat02",
+        "patient_id": "pat_demo02"
+      },
+      "request": {
+        "schema": "LegacyUpdateRequest",
+        "body": {
+          "action": "revoke"
+        }
+      },
+      "response": {
+        "status": 404,
+        "schema": "Error",
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found.",
+          "request_id": "req_demo0050"
+        }
+      }
+    },
+    {
+      "name": "other_patient_session",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat02",
+        "patient_id": "pat_demo02"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "Hello",
+          "session_id": "ses_demo0001"
+        }
+      },
+      "response": {
+        "status": 404,
+        "schema": "Error",
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found.",
+          "request_id": "req_demo0051"
+        }
+      }
+    },
+    {
+      "name": "spoofed_patient_id_field_rejected",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat02",
+        "patient_id": "pat_demo02"
+      },
+      "request": {
+        "body": {
+          "text": "Hello",
+          "patient_id": "pat_demo01"
+        }
+      },
+      "response": {
+        "status": 400,
+        "schema": "Error",
+        "body": {
+          "code": "VALIDATION_ERROR",
+          "message": "Request body is invalid.",
+          "request_id": "req_demo0052"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "fixture": "conversation_ta",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "tamil_fear",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "இன்று எனக்கு ரொம்ப பயமா இருக்கு",
+          "language": "ta",
+          "input_mode": "voice"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConversationResponse",
+        "body": {
+          "session_id": "ses_demo0001",
+          "turn_id": "trn_demo0002",
+          "reply_text": "நீங்கள் பயப்படுவது எனக்குப் புரிகிறது. நான் உங்களுடன் இருக்கிறேன். எது உங்களை அதிகம் கவலைப்படுத்துகிறது?",
+          "language": "ta",
+          "emotion": {
+            "label": "fearful",
+            "confidence": 0.78,
+            "source": "conversation_inference"
+          },
+          "safety": {
+            "flagged": false,
+            "category": "none",
+            "action": "none"
+          },
+          "memory_used": false,
+          "mock": true,
+          "created_at": "2026-12-05T10:00:00Z"
+        }
+      }
+    }
+  ]
+}

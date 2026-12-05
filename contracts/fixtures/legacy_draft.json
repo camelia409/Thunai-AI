@@ -1,0 +1,103 @@
+{
+  "fixture": "legacy_draft",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "create_draft",
+      "endpoint": "POST /v1/support/legacy",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "multipart": {
+          "audio": {
+            "format": "m4a",
+            "bytes": 1520000,
+            "duration_ms": 95000
+          },
+          "title": "For my daughter on her wedding day",
+          "language": "ta",
+          "original_recording": true
+        }
+      },
+      "response": {
+        "status": 201,
+        "schema": "LegacyMessage",
+        "body": {
+          "id": "lgm_demo0001",
+          "title": "For my daughter on her wedding day",
+          "language": "ta",
+          "status": "draft",
+          "trusted_contact_id": null,
+          "release_condition": "trusted_contact_confirmation",
+          "audio_format": "m4a",
+          "duration_ms": 95000,
+          "created_at": "2026-12-05T10:00:00Z",
+          "updated_at": "2026-12-05T10:00:00Z",
+          "sealed_at": null
+        }
+      }
+    },
+    {
+      "name": "seal",
+      "endpoint": "PATCH /v1/support/legacy/lgm_demo0001",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "LegacyUpdateRequest",
+        "body": {
+          "action": "seal",
+          "trusted_contact_id": "tct_demo0001"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "LegacyMessage",
+        "body": {
+          "id": "lgm_demo0001",
+          "title": "For my daughter on her wedding day",
+          "language": "ta",
+          "status": "sealed",
+          "trusted_contact_id": "tct_demo0001",
+          "release_condition": "trusted_contact_confirmation",
+          "audio_format": "m4a",
+          "duration_ms": 95000,
+          "created_at": "2026-12-05T10:00:00Z",
+          "updated_at": "2026-12-05T10:10:00Z",
+          "sealed_at": "2026-12-05T10:10:00Z"
+        }
+      }
+    },
+    {
+      "name": "revoke_then_confirm_blocked",
+      "endpoint": "POST /v1/support/legacy/lgm_demo0009/confirm",
+      "caller": {
+        "role": "trusted_contact",
+        "user_id": "usr_demo_tc01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "LegacyConfirmRequest",
+        "body": {
+          "attestation": true,
+          "simulation": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "schema": "Error",
+        "body": {
+          "code": "INVALID_STATE",
+          "message": "This action is not allowed in the current state.",
+          "request_id": "req_demo0040"
+        }
+      }
+    }
+  ]
+}

@@ -32,9 +32,16 @@ Then open http://127.0.0.1:8000/health or http://127.0.0.1:8000/docs.
 
 See `CLAUDE.md` and `docs/CODE_OWNERSHIP.md`.
 
+## Architecture and contracts
+- Frozen API contract: `contracts/openapi.yaml`; synthetic fixtures: `contracts/fixtures/`.
+- Docs: `docs/PRODUCT_SCOPE.md`, `SYSTEM_ARCHITECTURE.md`, `AI_RUNTIME_ARCHITECTURE.md`,
+  `DATA_ARCHITECTURE.md`, `MODULE_BOUNDARIES.md`, `INTEGRATION_WORKFLOW.md`, `SAFETY_AND_PRIVACY.md`.
+- Frontend shell: see `frontend/README.md` (`flutter test`).
+
 ## Current limitations
-- Only `/health` and temporary `/v1/*/status` development endpoints exist.
+- Only `/health` and temporary `/v1/*/status` development endpoints exist;
+  product endpoints are documented and mocked (fixtures), not implemented.
 - Auth, LLM gateway, guardrails, storage, LangGraph, voice, dashboard and
   legacy messages are **not implemented** (placeholders only).
 - AI/memory/voice dependencies are declared as optional extras and not installed.
-- `frontend/` is an empty placeholder; no Flutter project yet.
+- `frontend/` is a minimal Flutter shell with placeholder feature screens.

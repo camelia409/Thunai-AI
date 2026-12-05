@@ -1,0 +1,47 @@
+{
+  "fixture": "conversation_en",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients.",
+  "cases": [
+    {
+      "name": "english_anxiety",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "I feel scared about tomorrow's scan.",
+          "language": "auto",
+          "input_mode": "text"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConversationResponse",
+        "body": {
+          "session_id": "ses_demo0001",
+          "turn_id": "trn_demo0001",
+          "reply_text": "It makes sense to feel scared before a scan. I'm here with you. What worries you most about tomorrow?",
+          "language": "en",
+          "emotion": {
+            "label": "fearful",
+            "confidence": 0.82,
+            "source": "conversation_inference"
+          },
+          "safety": {
+            "flagged": false,
+            "category": "none",
+            "action": "none"
+          },
+          "memory_used": false,
+          "mock": true,
+          "created_at": "2026-12-05T10:00:00Z"
+        }
+      }
+    }
+  ]
+}
