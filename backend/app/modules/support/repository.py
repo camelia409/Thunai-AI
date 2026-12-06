@@ -1,8 +1,10 @@
-"""SQLite storage for support (owner: Rishi). Default ':memory:' (prototype)."""
+"""Support storage. Set THUNAI_SUPPORT_DB to a SQLite file to persist records."""
 from __future__ import annotations
 
 import sqlite3
 import threading
+from contextlib import contextmanager
+from pathlib import Path
 
 SCHEMA = """
 create table if not exists consent_records (id text primary key, patient_id text not null, scope text not null,
@@ -21,7 +23,11 @@ create table if not exists delivery_simulation_events (id text primary key, lega
 
 class SupportRepository:
     def __init__(self, path: str = ":memory:"):
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        if path and path != ":memory:":
+            database_path = Path(path).expanduser()
+            database_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            path = str(database_path)
+        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         self.lock = threading.RLock()
@@ -33,4 +39,10 @@ class SupportRepository:
     def execute(self, sql: str, args: tuple = ()) -> None:
         with self.lock:
             self.db.execute(sql, args)
-            self.db.commit()
+
+    @contextmanager
+    def transaction(self, *, write: bool = False):
+        """Keep related statements on one snapshot and reserve writes before reading."""
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield

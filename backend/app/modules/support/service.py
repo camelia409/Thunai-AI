@@ -42,7 +42,7 @@ class SupportService:
 
     def _consent(self, patient_id: str, scope: ConsentScope) -> ConsentState:
         rows = self.repo.query("select * from consent_records where patient_id=? and scope=? "
-                               "order by version desc limit 1", (patient_id, scope.value))
+                               "order by version desc, rowid desc limit 1", (patient_id, scope.value))
         if not rows:  # default: NOT granted, version 1
             return ConsentState(scope=scope, granted=False, grantee_role="caregiver", version=1,
                                 updated_at=datetime(2026, 1, 1, tzinfo=utcnow().tzinfo))
@@ -57,26 +57,27 @@ class SupportService:
         return [self._consent(caller.patient_id, s) for s in ConsentScope]
 
     def update_consent(self, caller: CallerContext, req: ConsentUpdateRequest) -> ConsentState:
-        current = self._consent(caller.patient_id, req.scope)
-        now = utcnow()
-        self.repo.execute("insert into consent_records values (?,?,?,?,?,?,?,?)",
-                          (new_id("con"), caller.patient_id, req.scope.value, int(req.granted), "caregiver",
-                           current.version + 1, caller.user_id, _iso(now)))
-        return self._consent(caller.patient_id, req.scope)
+        with self.repo.transaction(write=True):
+            current = self._consent(caller.patient_id, req.scope)
+            now = utcnow()
+            self.repo.execute("insert into consent_records values (?,?,?,?,?,?,?,?)",
+                              (new_id("con"), caller.patient_id, req.scope.value, int(req.granted), "caregiver",
+                               current.version + 1, caller.user_id, _iso(now)))
+            return self._consent(caller.patient_id, req.scope)
 
     # ---- mood ----
     def list_mood(self, caller: CallerContext, start, end, limit: int) -> list[EmotionEvent]:
-        if caller.role == Role.caregiver:
-            if not self.is_granted(caller.patient_id, ConsentScope.mood_sharing):
-                raise ApiError("CONSENT_REQUIRED")
-        elif caller.role != Role.patient:
+        if caller.role not in (Role.patient, Role.caregiver):
             raise ApiError("FORBIDDEN")
         sql, args = "select * from emotion_observations where patient_id=?", [caller.patient_id]
         if start:
             sql, args = sql + " and observed_at>=?", [*args, _iso(start)]
         if end:
             sql, args = sql + " and observed_at<=?", [*args, _iso(end)]
-        rows = self.repo.query(sql + " order by observed_at desc, created_at desc limit ?", (*args, limit))
+        with self.repo.transaction():
+            if caller.role == Role.caregiver and not self.is_granted(caller.patient_id, ConsentScope.mood_sharing):
+                raise ApiError("CONSENT_REQUIRED")
+            rows = self.repo.query(sql + " order by observed_at desc, created_at desc limit ?", (*args, limit))
         return [EmotionEvent(**{k: row[k] for k in row.keys() if k != "patient_id"}) for row in rows]
 
     def create_mood(self, caller: CallerContext, req: MoodCreateRequest) -> EmotionEvent:
