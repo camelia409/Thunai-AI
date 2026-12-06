@@ -1,5 +1,6 @@
 """Voice router (owner: Janet). Prefix /v1/voice is frozen."""
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from app.core.auth.tokens import require_roles
@@ -25,8 +26,9 @@ async def transcribe(request: Request, audio: UploadFile = File(...), language: 
     data = await audio.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise ApiError("PAYLOAD_TOO_LARGE")
-    return request.app.state.voice_service.transcribe(caller, data, audio.filename, audio.content_type,
-                                                      language.value)
+    # Provider calls are blocking: run them off the event loop so one slow request cannot stall the server.
+    return await run_in_threadpool(request.app.state.voice_service.transcribe, caller, data, audio.filename,
+                                   audio.content_type, language.value)
 
 
 @router.post("/speak", response_model=SpeechResponse)
