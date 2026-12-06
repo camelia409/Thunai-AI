@@ -1,0 +1,76 @@
+// Owner: Janet. Widget tests for the voice mic screen (mock recorder + mock API).
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thunai_ai/features/voice/voice_controller.dart';
+import 'package:thunai_ai/features/voice/voice_screen.dart';
+
+class _EmptyApi extends MockVoiceApi {
+  @override
+  Future<Transcript> transcribe(Uint8List audio, String language) async => const Transcript('  ', 'en');
+}
+
+class _FailingApi extends MockVoiceApi {
+  @override
+  Future<Transcript> transcribe(Uint8List audio, String language) async => throw Exception('offline');
+}
+
+Future<VoiceController> _pump(WidgetTester t, {RecorderPort? rec, VoiceApiPort? api}) async {
+  final c = VoiceController(recorder: rec ?? MockRecorder(), api: api ?? MockVoiceApi());
+  await t.pumpWidget(MaterialApp(home: VoiceScreen(controller: c)));
+  return c;
+}
+
+void main() {
+  testWidgets('tap, tap shows the transcript', (t) async {
+    await _pump(t);
+    await t.tap(find.byIcon(Icons.mic));
+    await t.pump();
+    expect(find.text('Listening... tap again when you are done'), findsOneWidget);
+    await t.tap(find.byIcon(Icons.stop));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('transcript')), findsOneWidget);
+    expect(find.text("I feel scared about tomorrow's scan."), findsOneWidget);
+    expect(find.text('Sample text (mock mode)'), findsOneWidget);
+  });
+
+  testWidgets('language choice reaches the transcript', (t) async {
+    await _pump(t);
+    await t.tap(find.text('தமிழ்'));
+    await t.pump();
+    await t.tap(find.byIcon(Icons.mic));
+    await t.pump();
+    await t.tap(find.byIcon(Icons.stop));
+    await t.pumpAndSettle();
+    expect(find.text('நாளைக்கு ஸ்கேன் இருக்கு, எனக்கு பயமா இருக்கு.'), findsOneWidget);
+  });
+
+  testWidgets('denied microphone shows a clear message and a retry', (t) async {
+    await _pump(t, rec: MockRecorder(denied: true));
+    await t.tap(find.byIcon(Icons.mic));
+    await t.pumpAndSettle();
+    expect(find.textContaining('microphone is blocked'), findsOneWidget);
+    await t.tap(find.byIcon(Icons.refresh));
+    await t.pump();
+    expect(find.text('Tap the circle and speak'), findsOneWidget);
+  });
+
+  testWidgets('silence does not crash and offers a retry', (t) async {
+    await _pump(t, api: _EmptyApi());
+    await t.tap(find.byIcon(Icons.mic));
+    await t.pump();
+    await t.tap(find.byIcon(Icons.stop));
+    await t.pumpAndSettle();
+    expect(find.textContaining('could not hear anything'), findsOneWidget);
+    expect(find.byIcon(Icons.refresh), findsOneWidget);
+  });
+
+  testWidgets('a failed request shows a retry message', (t) async {
+    await _pump(t, api: _FailingApi());
+    await t.tap(find.byIcon(Icons.mic));
+    await t.pump();
+    await t.tap(find.byIcon(Icons.stop));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Something went wrong'), findsOneWidget);
+  });
+}
