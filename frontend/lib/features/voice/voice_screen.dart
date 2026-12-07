@@ -12,6 +12,22 @@ class VoiceScreen extends StatefulWidget {
 
 class _VoiceScreenState extends State<VoiceScreen> {
   VoiceController get c => widget.controller;
+  final _words = TextEditingController();
+  final _typed = TextEditingController();
+  Transcript? _shown;
+
+  void _submitTyped() {
+    if (_typed.text.trim().isEmpty) return;
+    c.sendTyped(_typed.text);
+    _typed.clear();
+  }
+
+  @override
+  void dispose() {
+    _words.dispose();
+    _typed.dispose();
+    super.dispose();
+  }
 
   static const langs = {'auto': 'Auto', 'ta': 'தமிழ்', 'en': 'English', 'mixed': 'Tanglish'};
 
@@ -23,12 +39,19 @@ class _VoiceScreenState extends State<VoiceScreen> {
         return 'Listening... tap again when you are done';
       case VoiceStage.transcribing:
         return 'Working on it...';
+      case VoiceStage.review:
+        if (c.error == VoiceError.network) return 'It did not send. Please try again.';
+        return c.transcript!.confidence < lowConfidence
+            ? 'I am not sure I heard that. Please correct it or say it again.'
+            : 'Is this right? You can correct it before sending.';
+      case VoiceStage.replying:
+        return 'Thinking...';
       case VoiceStage.done:
-        return 'Here is what I heard';
+        return 'Tap the circle to say something else';
       case VoiceStage.error:
         switch (c.error) {
           case VoiceError.permissionDenied:
-            return 'The microphone is blocked. Please allow it in settings, or choose a recording instead.';
+            return 'The microphone is blocked. Please allow it in settings, or type your message below.';
           case VoiceError.silence:
             return 'I could not hear anything. Please try again.';
           case VoiceError.network:
@@ -44,7 +67,11 @@ class _VoiceScreenState extends State<VoiceScreen> {
         listenable: c,
         builder: (context, _) {
           final recording = c.stage == VoiceStage.recording;
-          final busy = c.stage == VoiceStage.transcribing;
+          final busy = c.stage == VoiceStage.transcribing || c.stage == VoiceStage.replying;
+          if (c.stage == VoiceStage.review && !identical(_shown, c.transcript)) {
+            _shown = c.transcript;
+            _words.text = c.transcript!.text;
+          }
           final failed = c.stage == VoiceStage.error;
           return Scaffold(
             appBar: AppBar(title: const Text('Voice')),
@@ -90,7 +117,22 @@ class _VoiceScreenState extends State<VoiceScreen> {
                       Text(_hint(),
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.titleMedium),
-                      if (c.transcript != null) ...[
+                      if (c.stage == VoiceStage.review) ...[
+                        const SizedBox(height: 24),
+                        TextField(
+                          key: const Key('words'),
+                          controller: _words,
+                          maxLines: null,
+                          style: Theme.of(context).textTheme.titleLarge,
+                          decoration: const InputDecoration(
+                              labelText: 'What I heard', border: OutlineInputBorder()),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(spacing: 12, children: [
+                          FilledButton(onPressed: () => c.send(_words.text), child: const Text('Send')),
+                          OutlinedButton(onPressed: c.toggle, child: const Text('Say it again')),
+                        ]),
+                      ] else if (c.transcript != null) ...[
                         const SizedBox(height: 24),
                         Card(
                           child: Padding(
@@ -99,16 +141,42 @@ class _VoiceScreenState extends State<VoiceScreen> {
                               Text(c.transcript!.text,
                                   key: const Key('transcript'),
                                   style: Theme.of(context).textTheme.titleLarge),
-                              if (c.transcript!.mock)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 8),
-                                  child: Text('Sample text (mock mode)',
-                                      style: TextStyle(fontStyle: FontStyle.italic)),
-                                ),
+                              if (c.reply != null) ...[
+                                const Divider(height: 24),
+                                Text(c.reply!.text, key: const Key('reply')),
+                              ],
                             ]),
                           ),
                         ),
                       ],
+                      if (c.stage == VoiceStage.idle ||
+                          c.stage == VoiceStage.done ||
+                          c.stage == VoiceStage.error) ...[
+                        const SizedBox(height: 24),
+                        TextField(
+                          key: const Key('typed'),
+                          controller: _typed,
+                          minLines: 1,
+                          maxLines: 4,
+                          maxLength: 2000,
+                          onSubmitted: (_) => _submitTyped(),
+                          decoration: InputDecoration(
+                            labelText: 'Or type here',
+                            border: const OutlineInputBorder(),
+                            counterText: '',
+                            suffixIcon: IconButton(
+                                tooltip: 'Send typed message',
+                                icon: const Icon(Icons.send),
+                                onPressed: _submitTyped),
+                          ),
+                        ),
+                      ],
+                      if (c.transcript?.mock ?? false)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text('Sample text (mock mode)',
+                              style: TextStyle(fontStyle: FontStyle.italic)),
+                        ),
                     ]),
                   ),
                 ),

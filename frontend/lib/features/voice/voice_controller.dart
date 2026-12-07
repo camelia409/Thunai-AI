@@ -3,15 +3,25 @@
 // Real adapters (mic recording, HTTP to /v1/voice/*) implement the same ports later.
 import 'package:flutter/foundation.dart';
 
-enum VoiceStage { idle, recording, transcribing, done, error }
+enum VoiceStage { idle, recording, transcribing, review, replying, done, error }
 
 enum VoiceError { permissionDenied, silence, network, unknown }
 
+/// Below this the patient is asked to check the words carefully.
+const lowConfidence = 0.5;
+
 class Transcript {
-  const Transcript(this.text, this.language, {this.mock = false});
+  const Transcript(this.text, this.language, {this.mock = false, this.confidence = 1});
   final String text;
   final String language; // ta | en | mixed
   final bool mock;
+  final double confidence;
+}
+
+class Reply {
+  const Reply(this.text, this.language);
+  final String text;
+  final String language;
 }
 
 class MicPermissionDenied implements Exception {}
@@ -30,6 +40,17 @@ abstract class VoiceApiPort {
 
   /// Returns a short-lived audio reference (never raw patient audio).
   Future<String> speak(String text, String language);
+}
+
+/// Talks to POST /v1/conversation/reply. Only ever receives text the patient confirmed.
+abstract class ConversationPort {
+  Future<Reply> reply(String text, String language);
+}
+
+class MockConversation implements ConversationPort {
+  @override
+  Future<Reply> reply(String text, String language) async =>
+      Reply("Thank you for telling me. I'm here with you.", 'en');
 }
 
 class MockRecorder implements RecorderPort {
@@ -62,9 +83,13 @@ class MockVoiceApi implements VoiceApiPort {
 }
 
 class VoiceController extends ChangeNotifier {
-  VoiceController({required this.recorder, required this.api});
+  VoiceController({required this.recorder, required this.api, ConversationPort? conversation})
+      : conversation = conversation ?? MockConversation();
   final RecorderPort recorder;
   final VoiceApiPort api;
+  final ConversationPort conversation;
+  Reply? reply;
+  String? audioRef;
 
   VoiceStage stage = VoiceStage.idle;
   VoiceError? error;
@@ -85,8 +110,10 @@ class VoiceController extends ChangeNotifier {
   /// One tap starts, the next tap stops and transcribes.
   Future<void> toggle() async {
     if (stage == VoiceStage.recording) return _finish();
-    if (stage == VoiceStage.transcribing) return;
+    if (stage == VoiceStage.transcribing || stage == VoiceStage.replying) return;
     transcript = null;
+    reply = null;
+    audioRef = null;
     try {
       await recorder.start();
       _set(VoiceStage.recording);
@@ -104,12 +131,51 @@ class VoiceController extends ChangeNotifier {
       final result = await api.transcribe(audio, language);
       if (result.text.trim().isEmpty) throw SilenceDetected();
       transcript = result;
-      _set(VoiceStage.done);
+      _set(VoiceStage.review); // nothing is sent until the patient confirms
     } on SilenceDetected {
       _set(VoiceStage.error, err: VoiceError.silence);
     } catch (_) {
       _set(VoiceStage.error, err: VoiceError.network);
     }
+  }
+
+  /// The patient confirmed (and possibly corrected) the words: only now are they sent.
+  Future<void> send(String text) async {
+    final words = text.trim();
+    if (stage != VoiceStage.review || words.isEmpty) return;
+    transcript = Transcript(words, transcript!.language,
+        mock: transcript!.mock, confidence: transcript!.confidence);
+    _set(VoiceStage.replying);
+    try {
+      reply = await conversation.reply(words, transcript!.language);
+    } catch (_) {
+      _set(VoiceStage.review, err: VoiceError.network); // keep the words so they can resend
+      return;
+    }
+    try {
+      audioRef = await api.speak(reply!.text, reply!.language);
+    } catch (_) {
+      audioRef = null; // the written reply is still shown
+    }
+    _set(VoiceStage.done);
+  }
+
+  /// Text fallback: the patient typed the words, so they go straight out.
+  Future<void> sendTyped(String text) async {
+    final words = text.trim();
+    if (words.isEmpty ||
+        stage == VoiceStage.recording ||
+        stage == VoiceStage.transcribing ||
+        stage == VoiceStage.replying) {
+      return;
+    }
+    final tamil = RegExp(r'[\u0B80-\u0BFF]').hasMatch(words);
+    final lang = language != 'auto' ? language : (tamil ? 'ta' : 'en');
+    transcript = Transcript(words, lang);
+    reply = null;
+    audioRef = null;
+    _set(VoiceStage.review);
+    await send(words);
   }
 
   /// Clear an error and go back to the start so the person can try again.
