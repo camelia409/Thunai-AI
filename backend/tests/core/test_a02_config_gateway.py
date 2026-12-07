@@ -155,3 +155,23 @@ def test_mock_mode_gateway_is_mock_and_offline(no_network):
 def test_llm_model_overrides_primary_only():
     gw = build_gateway(False, "groq", ("gemini",), Settings(mock_mode=False, llm_model="x-primary"))
     assert [(p.name, p.model) for p in gw.providers] == [("groq", "x-primary"), ("gemini", "gemini-2.5-flash")]
+
+
+def test_total_deadline_spans_providers(monkeypatch):
+    """A slow first provider consumes the TOTAL budget; the second is skipped, no hang."""
+    import time
+    monkeypatch.setenv("GROQ_API_KEY", "a")
+    monkeypatch.setenv("GEMINI_API_KEY", "b")
+    hosts = []
+
+    def handler(req):
+        hosts.append(req.url.host)
+        time.sleep(0.8)  # slower than the whole budget
+        return httpx.Response(200, json={"choices": [{"message": {"content": "late"}}]})
+    gw = build_gateway(False, "groq", ("gemini",), Settings(mock_mode=False, llm_deadline_s=0.6),
+                       httpx.MockTransport(handler))
+    t0 = time.monotonic()
+    with pytest.raises(ApiError) as e:
+        gw.generate(system="S", messages=MSG, language=L.en)
+    assert e.value.code == "PROVIDER_UNAVAILABLE"
+    assert hosts == ["api.groq.com"] and time.monotonic() - t0 < 1.5  # gemini never attempted

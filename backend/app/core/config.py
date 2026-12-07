@@ -59,6 +59,7 @@ class Settings:
     groq_model: str = "qwen/qwen3.8-27b"
     gemini_model: str = "gemini-2.5-flash"
     llm_timeout_s: float = 20.0          # per-provider read timeout (connect: 5 s)
+    llm_deadline_s: float = 25.0         # TOTAL per-turn LLM budget across all providers
     stt_provider: str = "mock"
     stt_model: str = ""
     tts_provider: str = "mock"
@@ -132,6 +133,7 @@ def get_settings() -> Settings:
         groq_model=_env("GROQ_MODEL", default="qwen/qwen3.8-27b"),
         gemini_model=_env("GEMINI_MODEL", default="gemini-2.5-flash"),
         llm_timeout_s=float(_env("LLM_TIMEOUT_SECONDS", default="20")),
+        llm_deadline_s=float(_env("LLM_DEADLINE_SECONDS", default="25")),
         stt_provider=_env("STT_PROVIDER", "THUNAI_STT_PROVIDER", "mock"),
         stt_model=_env("STT_MODEL"),
         tts_provider=_env("TTS_PROVIDER", "THUNAI_TTS_PROVIDER", "mock"),

@@ -8,9 +8,12 @@ Live mode NEVER falls back to the mock: if no live provider answers, the caller
 gets ApiError("PROVIDER_UNAVAILABLE"). Keys are read from the environment at
 call time, never stored on Settings, never logged.
 """
+import contextvars
+import json
 import logging
 import os
 import re
+import time
 from typing import Protocol
 
 import httpx
@@ -66,11 +69,12 @@ class MockLLMProvider:
 
 class Gateway:
     def __init__(self, providers: list[LLMProvider],
-                 prefer: dict[ResolvedLanguage, str] | None = None):
+                 prefer: dict[ResolvedLanguage, str] | None = None, deadline_s: float = 25.0):
         if not providers:
             raise ValueError("at least one provider required")
         self.providers = providers
         self.prefer = prefer or {}
+        self.deadline_s = deadline_s  # TOTAL budget for one generate(), across all providers
         self.last_provider: str | None = None
 
     @property
@@ -82,7 +86,17 @@ class Gateway:
         return sorted(self.providers, key=lambda p: 0 if p.name == first else 1)  # stable
 
     def generate(self, *, system: str, messages: list[dict], language: ResolvedLanguage) -> str:
+        token = _DEADLINE.set(time.monotonic() + self.deadline_s)
+        try:
+            return self._generate(system, messages, language)
+        finally:
+            _DEADLINE.reset(token)
+
+    def _generate(self, system: str, messages: list[dict], language: ResolvedLanguage) -> str:
         for provider in self.order(language):
+            if not provider.is_mock and _remaining() <= _MIN_ATTEMPT_S:
+                log.warning("provider=%s skipped: total LLM deadline exhausted", provider.name)
+                continue
             try:
                 reply = provider.generate(system=system, messages=messages, language=language)
                 self.last_provider = provider.name
@@ -104,6 +118,19 @@ class UnimplementedProvider:
 
 class MissingCredential(RuntimeError):
     pass
+
+
+class DeadlineExceeded(TimeoutError):
+    pass
+
+
+_DEADLINE: contextvars.ContextVar[float | None] = contextvars.ContextVar("thunai_llm_deadline", default=None)
+_MIN_ATTEMPT_S = 0.5
+
+
+def _remaining() -> float:
+    dl = _DEADLINE.get()
+    return float("inf") if dl is None else dl - time.monotonic()
 
 
 LANGUAGE_RULE = {
@@ -151,10 +178,24 @@ class _HttpProvider:
         return key
 
     def _post(self, url: str, headers: dict, body: dict) -> dict:
-        with httpx.Client(timeout=self.timeout, transport=self.transport) as client:  # always closed
-            r = client.post(url, headers=headers, json=body)
+        """POST bounded by the gateway's TOTAL deadline, not only per-operation timeouts:
+        each connect/read is capped at the remaining budget and a slowly trickling body
+        is aborted once the deadline passes."""
+        remaining = _remaining()
+        if remaining <= _MIN_ATTEMPT_S:
+            raise DeadlineExceeded("LLM deadline exhausted")
+        cap = min(self.timeout.read, remaining)
+        timeout = httpx.Timeout(cap, connect=min(self.timeout.connect, cap))
+        with httpx.Client(timeout=timeout, transport=self.transport) as client,                 client.stream("POST", url, headers=headers, json=body) as r:  # always closed
             r.raise_for_status()
-            return r.json()
+            buf = bytearray()
+            for chunk in r.iter_bytes():
+                buf += chunk
+                if _remaining() <= 0:
+                    raise DeadlineExceeded("LLM deadline exceeded while reading")
+            if _remaining() <= 0:
+                raise DeadlineExceeded("LLM deadline exceeded")
+            return json.loads(buf)
 
 
 class GroqProvider(_HttpProvider):
@@ -212,4 +253,4 @@ def build_gateway(mock_mode: bool, provider: str, fallbacks: tuple[str, ...], se
         live.append(UnimplementedProvider(provider))  # -> PROVIDER_UNAVAILABLE, never mock
     prefer = {ResolvedLanguage.en: s.llm_provider_en,
               ResolvedLanguage.ta: s.llm_provider_ta, ResolvedLanguage.mixed: s.llm_provider_ta}
-    return Gateway(live, prefer)
+    return Gateway(live, prefer, s.llm_deadline_s)
