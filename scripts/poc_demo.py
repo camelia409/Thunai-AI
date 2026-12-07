@@ -36,6 +36,7 @@ def run_demo(client: TestClient, log=print) -> dict:
     log(f"[2-3] POST /v1/voice/transcribe (1 s synthetic tone) -> {t.status_code} "
         f"MOCK transcript={t.json()['transcript']!r} mock={t.json()['mock']}")
 
+    client.put("/v1/support/consent", headers=A, json={"scope": "memory", "granted": True})  # A02 opt-in
     c1 = client.post("/v1/conversation/reply", headers=A, json={
         "text": t.json()["transcript"] + " My daughter Meena visits on Sundays.", "input_mode": "voice"})
     r["turn1"] = c1.status_code, c1.json()

@@ -6,9 +6,14 @@ Legacy THUNAI_* names from F02/F03 are still honoured as fallbacks.
 """
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
+
+log = logging.getLogger("thunai.config")
+ROOT = Path(__file__).resolve().parents[3]  # repository root (holds .env, data/)
 
 CREDENTIAL_VARS = (
     "GROQ_API_KEY",
@@ -49,6 +54,11 @@ class Settings:
     llm_provider: str = "mock"
     llm_model: str = ""
     llm_fallback_providers: tuple[str, ...] = ()
+    llm_provider_en: str = "groq"        # preferred live provider for English
+    llm_provider_ta: str = "gemini"      # preferred live provider for Tamil and code-mixed
+    groq_model: str = "qwen/qwen3.8-27b"
+    gemini_model: str = "gemini-2.5-flash"
+    llm_timeout_s: float = 20.0          # per-provider read timeout (connect: 5 s)
     stt_provider: str = "mock"
     stt_model: str = ""
     tts_provider: str = "mock"
@@ -56,6 +66,52 @@ class Settings:
     tts_voice: str = ""
     memory_backend: str = "memory"
     graph_memory_enabled: bool = False
+
+
+def load_env_file(path: Path | None = None) -> int:
+    """Load KEY=VALUE lines from the root .env into os.environ.
+
+    Never overrides a variable already set in the shell. Values are never
+    logged or returned. Disabled with THUNAI_DOTENV=0 (the test suite does this
+    so local credentials and databases never leak into tests). Returns the
+    number of variables set.
+    """
+    if os.getenv("THUNAI_DOTENV", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return 0
+    path = path or ROOT / ".env"
+    if not path.is_file():
+        return 0
+    count = 0
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.removeprefix("export ").partition("=")
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        if key and key not in os.environ:
+            os.environ[key] = value
+            count += 1
+    log.info("loaded %d variable(s) from .env (values not logged)", count)
+    return count
+
+
+def support_db_path() -> str:
+    """Support SQLite location. Canonical: THUNAI_SQLITE_PATH; legacy alias:
+    THUNAI_SUPPORT_DB (R02). Unset/empty -> ':memory:' (non-persistent).
+    Relative paths resolve against the repository root, not the CWD.
+    Read uncached so each create_app() sees the current environment."""
+    canonical, legacy = _env("THUNAI_SQLITE_PATH"), _env("THUNAI_SUPPORT_DB")
+    if canonical and legacy and canonical != legacy:
+        log.warning("THUNAI_SQLITE_PATH and THUNAI_SUPPORT_DB differ; using THUNAI_SQLITE_PATH")
+    path = canonical or legacy
+    if not path or path == ":memory:":
+        return ":memory:"
+    p = Path(path).expanduser()
+    return str(p if p.is_absolute() else ROOT / p)
 
 
 def credential_status() -> dict[str, bool]:
@@ -71,6 +127,11 @@ def get_settings() -> Settings:
         llm_provider=_env("LLM_PROVIDER", "THUNAI_LLM_PROVIDER", "mock"),
         llm_model=_env("LLM_MODEL"),
         llm_fallback_providers=_list(_env("LLM_FALLBACK_PROVIDERS")),
+        llm_provider_en=_env("LLM_PROVIDER_EN", default="groq"),
+        llm_provider_ta=_env("LLM_PROVIDER_TA", default="gemini"),
+        groq_model=_env("GROQ_MODEL", default="qwen/qwen3.8-27b"),
+        gemini_model=_env("GEMINI_MODEL", default="gemini-2.5-flash"),
+        llm_timeout_s=float(_env("LLM_TIMEOUT_SECONDS", default="20")),
         stt_provider=_env("STT_PROVIDER", "THUNAI_STT_PROVIDER", "mock"),
         stt_model=_env("STT_MODEL"),
         tts_provider=_env("TTS_PROVIDER", "THUNAI_TTS_PROVIDER", "mock"),

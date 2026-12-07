@@ -32,8 +32,12 @@ def test_unknown_emotion_when_nothing_observed(client, auth):
 def test_langgraph_trace_normal_and_flagged(client, auth):
     svc = client.app.state.conversation_service
     client.post(REPLY, json={"text": "I am worried"}, headers=auth("patient_a"))
-    assert svc.last_trace == ["detect_language", "input_guard", "retrieve_memory", "observe_emotion",
+    # A02: memory consent absent by default -> retrieval node is consent-blocked
+    assert svc.last_trace == ["detect_language", "input_guard", "memory_blocked_no_consent", "observe_emotion",
                               "generate", "output_guard", "persist"]
+    client.put("/v1/support/consent", json={"scope": "memory", "granted": True}, headers=auth("patient_a"))
+    client.post(REPLY, json={"text": "I am worried"}, headers=auth("patient_a"))
+    assert svc.last_trace[2] == "retrieve_memory"
     client.post(REPLY, json={"text": "Should I stop my chemo?"}, headers=auth("patient_a"))
     assert svc.last_trace == ["detect_language", "input_guard", "persist"]
 
@@ -60,6 +64,7 @@ def test_self_harm_gets_crisis_support(client, auth, text):
 
 
 def test_memory_recall_and_patient_isolation(client, auth):
+    client.put("/v1/support/consent", json={"scope": "memory", "granted": True}, headers=auth("patient_a"))
     a = client.post(REPLY, json={"text": "My son Arun lives in Chennai."}, headers=auth("patient_a")).json()
     a2 = client.post(REPLY, json={"text": "Where does my son live?", "session_id": a["session_id"]},
                      headers=auth("patient_a")).json()

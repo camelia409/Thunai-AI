@@ -3,13 +3,11 @@
 Modules never import each other: main.py builds each service against the
 shared interfaces in core/contracts and injects them via app.state.
 """
-import os
-
 from fastapi import FastAPI
 
 from app.core import errors
 from app.core.auth.tokens import signing_secret
-from app.core.config import get_settings
+from app.core.config import get_settings, load_env_file, support_db_path
 from app.core.guardrails.prototype import PrototypeGuardrails
 from app.core.llm.gateway import build_gateway
 from app.core.storage.memory import InMemoryMemoryStore
@@ -24,18 +22,22 @@ from app.modules.voice.service import VoiceService
 
 
 def create_app() -> FastAPI:
+    if load_env_file():  # root .env; never overrides the shell, never logs values
+        get_settings.cache_clear()
     settings = get_settings()
     signing_secret()  # fail fast on an insecure secret outside demo environments
     app = FastAPI(title=settings.app_name, version=settings.version)
     errors.install(app)
 
-    support = SupportService(SupportRepository(os.getenv("THUNAI_SUPPORT_DB", ":memory:")))
-    gateway = build_gateway(settings.mock_mode, settings.llm_provider, settings.llm_fallback_providers)
+    support = SupportService(SupportRepository(support_db_path()))
+    gateway = build_gateway(settings.mock_mode, settings.llm_provider, settings.llm_fallback_providers,
+                            settings)
     app.state.support_service = support
     app.state.voice_service = VoiceService(stt=MockSTT(), tts=MockTTS())  # live adapters: Janet
     app.state.conversation_service = ConversationServiceImpl(
         gateway=gateway, guardrails=PrototypeGuardrails(), memory=InMemoryMemoryStore(),
-        emotion_sink=support)  # EmotionEventSink implemented by support
+        emotion_sink=support,  # EmotionEventSink implemented by support
+        consent=support)  # ConsentReader: gates memory retrieval + persistence
 
     @app.get("/health", tags=["health"])
     def health() -> dict:

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import threading
 
-from app.core.contracts.interfaces import EmotionEventSink, Guardrails, LLMGateway, MemoryStore
+from app.core.contracts.interfaces import ConsentReader, EmotionEventSink, Guardrails, LLMGateway, MemoryStore
 from app.core.contracts.schemas import (
-    CallerContext, ConversationRequest, ConversationResponse, EmotionEvent, EmotionObservation, MemoryRecord,
+    CallerContext, ConsentScope, ConversationRequest, ConversationResponse, EmotionEvent, EmotionObservation, MemoryRecord,
 )
 from app.core.errors import ApiError
 from app.core.ids import new_id, utcnow
@@ -14,13 +14,20 @@ from app.modules.conversation.graph import build_graph
 
 class ConversationServiceImpl:
     def __init__(self, gateway: LLMGateway, guardrails: Guardrails, memory: MemoryStore,
-                 emotion_sink: EmotionEventSink):
-        self.gateway, self.memory, self.sink = gateway, memory, emotion_sink
+                 emotion_sink: EmotionEventSink, consent: ConsentReader | None = None):
+        self.gateway, self.memory, self.sink, self.consent = gateway, memory, emotion_sink, consent
         self._sessions: dict[str, str] = {}  # session_id -> patient_id
         self._turns: list[dict] = []
         self._lock = threading.Lock()
-        self.graph = build_graph(gateway, guardrails, memory, self._persist)
+        self.graph = build_graph(gateway, guardrails, memory, self._persist, self.memory_allowed)
         self.last_trace: list[str] = []
+
+    def memory_allowed(self, patient_id: str) -> bool:
+        """Memory consent (fail closed): no reader, absent or revoked -> no recall, no storage."""
+        try:
+            return self.consent is not None and self.consent.is_granted(patient_id, ConsentScope.memory)
+        except Exception:  # noqa: BLE001 - consent unreadable means not granted
+            return False
 
     def _persist(self, s) -> None:
         """Store turn; write memory and emotion only for unflagged turns."""
@@ -31,9 +38,10 @@ class ConversationServiceImpl:
                                 "safety": s["safety"].category, "created_at": now})
         if s["safety"].flagged:
             return
-        self.memory.add(MemoryRecord(id=new_id("mem"), patient_id=s["patient_id"], kind="event",
-                                     text=s["text"][:1000], language=s["language"],
-                                     source_turn_id=s["turn_id"], created_at=now, expires_at=None))
+        if self.memory_allowed(s["patient_id"]):  # re-checked at write time (revocation mid-turn)
+            self.memory.add(MemoryRecord(id=new_id("mem"), patient_id=s["patient_id"], kind="event",
+                                         text=s["text"][:1000], language=s["language"],
+                                         source_turn_id=s["turn_id"], created_at=now, expires_at=None))
         if s["emotion"] != "unknown":
             self.sink.record(s["patient_id"], EmotionEvent(
                 id=new_id("emo"), label=s["emotion"], intensity=max(1, min(5, round(s["confidence"] * 5))),

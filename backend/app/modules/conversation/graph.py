@@ -43,7 +43,7 @@ def detect_language(text: str, hint: str) -> ResolvedLanguage:
     return ResolvedLanguage.mixed if words & _TANGLISH else ResolvedLanguage.en
 
 
-def build_graph(gateway, guardrails, memory, persist_fn):
+def build_graph(gateway, guardrails, memory, persist_fn, memory_allowed=lambda _pid: False):
     def _t(state, name):
         return {"trace": [*state.get("trace", []), name]}
 
@@ -58,7 +58,9 @@ def build_graph(gateway, guardrails, memory, persist_fn):
                        confidence=0.0, memories=[])
         return out
 
-    def n_retrieve(s):  # patient-scoped by construction
+    def n_retrieve(s):  # patient-scoped by construction; consent-gated (fail closed)
+        if not memory_allowed(s["patient_id"]):
+            return {"memories": [], **_t(s, "memory_blocked_no_consent")}
         recs = memory.search(s["patient_id"], s["text"], k=3)
         return {"memories": [r.text for r in recs], **_t(s, "retrieve_memory")}
 

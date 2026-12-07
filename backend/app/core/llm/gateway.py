@@ -1,13 +1,19 @@
 """Provider-agnostic LLM gateway (owner: Abi). The ONLY path to an LLM.
 
-F05: only the deterministic mock provider is implemented. Live providers
-(groq, gemini, ...) are configuration names that raise ProviderUnavailable
-until implemented; there is no silent fallback to anything paid.
+Mock mode (default): deterministic offline MockLLMProvider, no network.
+Live mode (A02): Groq (OpenAI-compatible REST) and Gemini (REST), selected per
+language - English prefers LLM_PROVIDER_EN (groq), Tamil/mixed prefer
+LLM_PROVIDER_TA (gemini) - then the remaining configured providers in order.
+Live mode NEVER falls back to the mock: if no live provider answers, the caller
+gets ApiError("PROVIDER_UNAVAILABLE"). Keys are read from the environment at
+call time, never stored on Settings, never logged.
 """
-from __future__ import annotations
-
 import logging
+import os
+import re
 from typing import Protocol
+
+import httpx
 
 from app.core.contracts.schemas import ResolvedLanguage
 from app.core.errors import ApiError
@@ -59,19 +65,28 @@ class MockLLMProvider:
 
 
 class Gateway:
-    def __init__(self, providers: list[LLMProvider]):
+    def __init__(self, providers: list[LLMProvider],
+                 prefer: dict[ResolvedLanguage, str] | None = None):
         if not providers:
             raise ValueError("at least one provider required")
         self.providers = providers
+        self.prefer = prefer or {}
+        self.last_provider: str | None = None
 
     @property
     def is_mock(self) -> bool:
         return all(p.is_mock for p in self.providers)
 
+    def order(self, language: ResolvedLanguage) -> list[LLMProvider]:
+        first = self.prefer.get(language)
+        return sorted(self.providers, key=lambda p: 0 if p.name == first else 1)  # stable
+
     def generate(self, *, system: str, messages: list[dict], language: ResolvedLanguage) -> str:
-        for provider in self.providers:
+        for provider in self.order(language):
             try:
-                return provider.generate(system=system, messages=messages, language=language)
+                reply = provider.generate(system=system, messages=messages, language=language)
+                self.last_provider = provider.name
+                return reply
             except Exception as exc:  # noqa: BLE001 - try next configured provider
                 log.warning("provider=%s failed type=%s", provider.name, type(exc).__name__)
         raise ApiError("PROVIDER_UNAVAILABLE")
@@ -84,11 +99,117 @@ class UnimplementedProvider:
         self.name = name
 
     def generate(self, **_):
-        raise NotImplementedError(f"live provider '{self.name}' not implemented in F05")
+        raise NotImplementedError(f"live provider '{self.name}' not implemented")
 
 
-def build_gateway(mock_mode: bool, provider: str, fallbacks: tuple[str, ...]) -> Gateway:
+class MissingCredential(RuntimeError):
+    pass
+
+
+LANGUAGE_RULE = {
+    ResolvedLanguage.en: "Reply in simple, warm English.",
+    ResolvedLanguage.ta: "Reply only in Tamil, written in Tamil script.",
+    ResolvedLanguage.mixed: ("The person mixes Tamil and English (Tanglish). Reply the same way: "
+                             "conversational Tamil written in English letters, with common English words."),
+}
+_THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
+
+
+def compose(system: str, messages: list[dict], language: ResolvedLanguage) -> tuple[str, str]:
+    """Build (system_prompt, user_text) for a live model from the graph's context."""
+    ctx = messages[-1].get("context", {}) or {}
+    parts = [system, LANGUAGE_RULE[language],
+             "Keep it to 2-4 short sentences. Be gentle; ask at most one open question. "
+             "Do not diagnose, prescribe, or mention doses; suggest the care team for medical questions."]
+    if ctx.get("emotion") and ctx["emotion"] != "unknown":
+        parts.append(f"The person seems to be feeling {ctx['emotion']}.")
+    if ctx.get("memory"):
+        notes = "; ".join(m[:200] for m in ctx["memory"][:3])
+        parts.append(f"Things this person shared earlier (use only if relevant, never invent more): {notes}")
+    return "\n".join(parts), messages[-1]["content"]
+
+
+def _clean(text: str) -> str:
+    text = _THINK.sub("", text or "").strip()
+    if not text:
+        raise ValueError("empty model reply")
+    return text
+
+
+class _HttpProvider:
+    is_mock = False
+    key_var = ""
+
+    def __init__(self, model: str, timeout_s: float = 20.0, transport: httpx.BaseTransport | None = None):
+        self.model, self.transport = model, transport
+        self.timeout = httpx.Timeout(timeout_s, connect=5.0)
+
+    def _key(self) -> str:
+        key = os.getenv(self.key_var, "").strip()
+        if not key:
+            raise MissingCredential(self.key_var)  # raised before any network call
+        return key
+
+    def _post(self, url: str, headers: dict, body: dict) -> dict:
+        with httpx.Client(timeout=self.timeout, transport=self.transport) as client:  # always closed
+            r = client.post(url, headers=headers, json=body)
+            r.raise_for_status()
+            return r.json()
+
+
+class GroqProvider(_HttpProvider):
+    name = "groq"
+    key_var = "GROQ_API_KEY"
+    URL = "https://api.groq.com/openai/v1/chat/completions"
+
+    def generate(self, *, system: str, messages: list[dict], language: ResolvedLanguage) -> str:
+        key = self._key()
+        sys_prompt, user = compose(system, messages, language)
+        j = self._post(self.URL, {"Authorization": f"Bearer {key}"},
+                       {"model": self.model, "temperature": 0.6, "max_tokens": 700,
+                        "messages": [{"role": "system", "content": sys_prompt},
+                                     {"role": "user", "content": user}]})
+        return _clean(j["choices"][0]["message"]["content"])
+
+
+class GeminiProvider(_HttpProvider):
+    name = "gemini"
+    key_var = "GEMINI_API_KEY"
+    URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+    def generate(self, *, system: str, messages: list[dict], language: ResolvedLanguage) -> str:
+        key = self._key()
+        sys_prompt, user = compose(system, messages, language)
+        j = self._post(self.URL.format(model=self.model), {"x-goog-api-key": key},  # key in header, not URL
+                       {"systemInstruction": {"parts": [{"text": sys_prompt}]},
+                        "contents": [{"role": "user", "parts": [{"text": user}]}],
+                        "generationConfig": {"temperature": 0.6, "maxOutputTokens": 400,
+                                             "thinkingConfig": {"thinkingBudget": 0}}})
+        parts = j["candidates"][0]["content"]["parts"]
+        return _clean("".join(p.get("text", "") for p in parts))
+
+
+def build_gateway(mock_mode: bool, provider: str, fallbacks: tuple[str, ...], settings=None,
+                  transport: httpx.BaseTransport | None = None) -> Gateway:
     if mock_mode or provider == "mock":
         return Gateway([MockLLMProvider()])
-    names = [provider, *fallbacks]
-    return Gateway([MockLLMProvider() if n == "mock" else UnimplementedProvider(n) for n in names])
+    from app.core.config import Settings
+    s = settings or Settings()
+    names = list(dict.fromkeys([provider, *fallbacks]))
+    if "mock" in names:
+        log.warning("'mock' ignored in live-mode provider chain (no silent mock fallback)")
+    live: list[LLMProvider] = []
+    for n in names:
+        # LLM_MODEL (documented in PROVIDER_MATRIX) overrides the PRIMARY provider's model only
+        override = s.llm_model if (n == provider and s.llm_model) else ""
+        if n == "groq":
+            live.append(GroqProvider(override or s.groq_model, s.llm_timeout_s, transport))
+        elif n == "gemini":
+            live.append(GeminiProvider(override or s.gemini_model, s.llm_timeout_s, transport))
+        elif n != "mock":
+            live.append(UnimplementedProvider(n))
+    if not live:
+        live.append(UnimplementedProvider(provider))  # -> PROVIDER_UNAVAILABLE, never mock
+    prefer = {ResolvedLanguage.en: s.llm_provider_en,
+              ResolvedLanguage.ta: s.llm_provider_ta, ResolvedLanguage.mixed: s.llm_provider_ta}
+    return Gateway(live, prefer)

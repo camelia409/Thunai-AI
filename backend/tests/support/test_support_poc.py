@@ -31,7 +31,8 @@ def test_caregiver_consent_grant_and_revoke(client, auth):
     assert client.put(C, headers=auth("caregiver_a"), json={"scope": "mood_sharing", "granted": True}).status_code == 403
     assert client.get(M, headers=auth("trusted_a")).status_code == 403
     states = client.get(C, headers=auth("caregiver_a")).json()["items"]
-    assert {s["scope"]: s["granted"] for s in states} == {"mood_sharing": False, "conversation_summary_sharing": False}
+    assert {s["scope"]: s["granted"] for s in states} == {"mood_sharing": False, "conversation_summary_sharing": False,
+                                                            "memory": False}  # A02 contract scope
 
 
 def test_consent_is_patient_scoped(client, auth):

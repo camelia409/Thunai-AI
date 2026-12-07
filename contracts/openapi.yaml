@@ -482,8 +482,11 @@ components:
       enum: [patient, caregiver, trusted_contact]
     ConsentScope:
       type: string
-      enum: [mood_sharing, conversation_summary_sharing]
-      description: conversation_summary_sharing is P1 (defined, not used in P0).
+      enum: [mood_sharing, conversation_summary_sharing, memory]
+      description: >
+        conversation_summary_sharing is P1 (defined, not used in P0). memory (A02) is the
+        patient's own opt-in for conversation memory: when absent or revoked, memories are
+        neither retrieved nor stored (memory_used=false).
     InputAudioFormat:
       type: string
       enum: [wav, webm, ogg, m4a, mp3]

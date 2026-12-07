@@ -1,6 +1,18 @@
+import os
 import socket
 
-import pytest
+# A02 test isolation - runs BEFORE app.main is imported (it builds an app at import):
+# never load the developer's root .env, and drop any shell credentials, live-mode
+# switches or persistent-database paths so every test starts mock + in-memory.
+os.environ["THUNAI_DOTENV"] = "0"
+_ISOLATE = ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "SARVAM_API_KEY", "AZURE_SPEECH_KEY",
+            "AZURE_SPEECH_REGION", "NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD", "MOCK_MODE",
+            "THUNAI_MOCK_MODE", "LLM_PROVIDER", "THUNAI_LLM_PROVIDER", "LLM_FALLBACK_PROVIDERS",
+            "STT_PROVIDER", "TTS_PROVIDER", "THUNAI_SQLITE_PATH", "THUNAI_SUPPORT_DB")
+for _var in _ISOLATE:
+    os.environ.pop(_var, None)
+
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient
 
 from app.core.auth.demo_users import DEMO_USERS

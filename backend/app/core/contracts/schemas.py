@@ -63,6 +63,7 @@ class Role(str, Enum):
 class ConsentScope(str, Enum):
     mood_sharing = "mood_sharing"
     conversation_summary_sharing = "conversation_summary_sharing"  # P1
+    memory = "memory"  # A02: patient opt-in for conversation memory recall + storage
 
 
 class InputAudioFormat(str, Enum):
