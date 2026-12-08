@@ -86,6 +86,12 @@ def test_silence_returns_empty_with_zero_confidence(tmp_path):
     assert out.transcript == "" and out.confidence == 0
 
 
+def test_silence_is_not_passed_to_the_backup_service(tmp_path):
+    backup, seen = _client([_ok("made up words")])
+    chain = FallbackSTT([SarvamSTT("s", client=_client([(200, {"transcript": ""})])[0]), GroqSTT("g", client=backup)])
+    assert chain.transcribe(_audio(tmp_path), "auto").transcript == "" and not seen
+
+
 def test_all_stt_failing_or_unconfigured_is_a_safe_error(tmp_path):
     for chain in (FallbackSTT([]), FallbackSTT([GroqSTT("g", client=_client([(401, {})])[0])])):
         with pytest.raises(ApiError) as e:

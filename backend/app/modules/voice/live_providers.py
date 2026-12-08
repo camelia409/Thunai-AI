@@ -43,11 +43,6 @@ UNREPORTED_CONFIDENCE = 0.7  # Sarvam gives no score; not a measurement
 TAMIL = re.compile(r"[஀-௿]")
 LATIN = re.compile(r"[A-Za-z]")
 
-# Domain words nudge Whisper toward what a patient actually says (Tamil, English and mixed).
-HINT = ("வணக்கம். கீமோ, கீமோதெரபி, டாக்டர், மருந்து, மாத்திரை, முடி கொட்டுது, புருஷன், பொண்ணு, பையன், கல்யாணம், பயமா இருக்கு. "
-        "chemo, doctor, hair fall, husband, daughter, wedding, scared, pain, tablets.")
-
-
 class Deadline:
     def __init__(self, total: float = TOTAL_BUDGET):
         self._end = time.monotonic() + total
@@ -130,7 +125,7 @@ class GroqSTT:
         self.api_key, self.model, self._client = api_key, model or DEFAULT_GROQ_MODEL, client
 
     def _once(self, client, audio: bytes, filename: str, language: str, timeout: float):
-        data = {"model": self.model, "response_format": "verbose_json", "temperature": "0", "prompt": HINT}
+        data = {"model": self.model, "response_format": "verbose_json", "temperature": "0"}  # no prompt: on silence Whisper reads it back
         if language:
             data["language"] = language
         r = client.post(GROQ_URL, headers={"Authorization": f"Bearer {self.api_key}"},
@@ -159,7 +154,7 @@ class GroqSTT:
 
 
 class FallbackSTT:
-    """Try each provider once, in order, inside one shared time budget."""
+    """Try providers in order inside one shared time budget; the next one is used only if one fails."""
     is_mock = False
 
     def __init__(self, providers: list, total: float = TOTAL_BUDGET):
@@ -167,18 +162,16 @@ class FallbackSTT:
         self.name = "+".join(p.name for p in providers) or "unavailable"
 
     def transcribe(self, audio_path: str, language_hint: str) -> TranscriptionResponse:
-        deadline, empty = Deadline(self.total), None
+        deadline = Deadline(self.total)
         for p in self.providers:
             try:
                 result = p.transcribe(audio_path, language_hint, deadline)
             except Exception as exc:  # noqa: BLE001 - log the type only: no audio, text or keys
                 log.warning("stt provider %s failed: %s", p.name, type(exc).__name__)
                 continue
-            if result.transcript:
-                return result
-            empty = result
-        if empty:
-            return empty  # silence: empty text, confidence 0
+            # An empty answer means silence; asking another service invites made-up words.
+            log.warning("stt answered by %s, empty=%s", p.name, not result.transcript)
+            return result
         raise ApiError("PROVIDER_UNAVAILABLE")
 
 
