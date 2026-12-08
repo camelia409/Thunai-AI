@@ -23,8 +23,12 @@ VoiceController _controller() {
       recorder: MicRecorder(), api: api, conversation: api, player: ReplyPlayer(transport));
 }
 
-void main() => runApp(MaterialApp(
-      title: 'Thunai voice preview',
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-      home: VoiceScreen(controller: _controller()),
-    ));
+void main() {
+  // Recorder and player use platform channels, so Flutter must be ready before they are created.
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(MaterialApp(
+    title: 'Thunai voice preview',
+    theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+    home: VoiceScreen(controller: _controller()),
+  ));
+}

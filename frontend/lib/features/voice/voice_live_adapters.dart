@@ -1,9 +1,10 @@
 // Owner: Janet. Real adapters: microphone (record), authenticated HTTP (http), playback (audioplayers).
 import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
+import 'recording_files_web.dart' if (dart.library.io) 'recording_files_io.dart';
 import 'voice_api_client.dart';
 import 'voice_controller.dart';
 
@@ -53,24 +54,23 @@ class HttpTransport implements ApiTransport {
       _check(await _client.get(_uri(path), headers: _auth).timeout(_timeout)).bodyBytes;
 }
 
-/// Web only for now: `stop` returns a blob URL that is read into memory. Nothing is written to disk.
+/// Browser and Android. On a phone the audio passes through a temporary file that is deleted once read.
 class MicRecorder implements RecorderPort {
   final _recorder = AudioRecorder();
 
   @override
   Future<void> start() async {
-    if (!kIsWeb) throw UnsupportedError('recording is wired for the web build only');
     if (!await _recorder.hasPermission()) throw MicPermissionDenied();
     await _recorder.start(
         const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
-        path: '');
+        path: await newRecordingPath());
   }
 
   @override
   Future<Uint8List> stop() async {
     final url = await _recorder.stop();
     if (url == null) throw SilenceDetected();
-    return (await http.get(Uri.parse(url))).bodyBytes;
+    return takeRecording(url);
   }
 }
 

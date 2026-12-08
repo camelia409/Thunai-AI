@@ -149,6 +149,11 @@ class _VoiceScreenState extends State<VoiceScreen> {
                                       onPressed: c.replay,
                                       icon: const Icon(Icons.volume_up),
                                       label: const Text('Play again')),
+                                if (c.player != null && c.audioRef != null)
+                                  TextButton.icon(
+                                      onPressed: c.stopPlayback,
+                                      icon: const Icon(Icons.stop),
+                                      label: const Text('Stop')),
                                 if (c.playbackFailed)
                                   const Text('I could not play the voice. Please read the reply.'),
                               ],

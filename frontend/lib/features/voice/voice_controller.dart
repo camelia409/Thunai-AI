@@ -191,6 +191,9 @@ class VoiceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Silence the spoken reply; the written reply stays.
+  Future<void> stopPlayback() => _stopPlayback();
+
   Future<void> _stopPlayback() async {
     try {
       await player?.stop();
@@ -206,9 +209,8 @@ class VoiceController extends ChangeNotifier {
         stage == VoiceStage.replying) {
       return;
     }
-    final tamil = RegExp(r'[\u0B80-\u0BFF]').hasMatch(words);
-    final lang = language != 'auto' ? language : (tamil ? 'ta' : 'en');
-    transcript = Transcript(words, lang);
+    // In Auto the backend detects the language: Latin letters can be English or Tanglish.
+    transcript = Transcript(words, language);
     reply = null;
     audioRef = null;
     _set(VoiceStage.review);

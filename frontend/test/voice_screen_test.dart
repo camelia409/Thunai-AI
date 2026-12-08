@@ -14,10 +14,12 @@ class _SpyConversation implements ConversationPort {
   _SpyConversation({this.fail = false});
   bool fail;
   final sent = <String>[];
+  final languages = <String>[];
   @override
   Future<Reply> reply(String text, String language) async {
     if (fail) throw Exception('offline');
     sent.add(text);
+    languages.add(language);
     return const Reply('I am here.', 'en');
   }
 }
@@ -43,8 +45,9 @@ class _SpyPlayer implements PlayerPort {
     played.add(audioRef);
   }
 
+  int stops = 0;
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async => stops++;
 }
 
 Future<void> _speak(WidgetTester t) async {
@@ -120,6 +123,16 @@ void main() {
     expect(find.byKey(const Key('reply')), findsOneWidget);
   });
 
+  testWidgets('typed Tanglish is not labelled as English', (t) async {
+    final talk = _SpyConversation();
+    await _pump(t, talk: talk);
+    await t.enterText(find.byKey(const Key('typed')), 'enakku romba bayama irukku');
+    await t.ensureVisible(find.byIcon(Icons.send));
+    await t.tap(find.byIcon(Icons.send));
+    await t.pumpAndSettle();
+    expect(talk.languages, ['auto']);
+  });
+
   testWidgets('an empty typed message is not sent', (t) async {
     final talk = _SpyConversation();
     await _pump(t, talk: talk);
@@ -144,6 +157,22 @@ void main() {
       expect(find.textContaining('could not play'), fail ? findsOneWidget : findsNothing);
     });
   }
+
+  testWidgets('Stop silences the reply and keeps the text', (t) async {
+    final player = _SpyPlayer();
+    final c = VoiceController(recorder: MockRecorder(), api: MockVoiceApi(), player: player);
+    await t.pumpWidget(MaterialApp(home: VoiceScreen(controller: c)));
+    await _speak(t);
+    await t.ensureVisible(find.text('Send'));
+    await t.tap(find.text('Send'));
+    await t.pumpAndSettle();
+    final before = player.stops;
+    await t.ensureVisible(find.text('Stop'));
+    await t.tap(find.text('Stop'));
+    await t.pumpAndSettle();
+    expect(player.stops, before + 1);
+    expect(find.byKey(const Key('reply')), findsOneWidget);
+  });
 
   testWidgets('recording stops by itself at the time limit', (t) async {
     final c = await _pump(t);
