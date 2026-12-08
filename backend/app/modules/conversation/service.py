@@ -10,6 +10,7 @@ from app.core.contracts.schemas import (
 from app.core.errors import ApiError
 from app.core.ids import new_id, utcnow
 from app.modules.conversation.graph import build_graph
+from app.modules.conversation.memory_policy import select_memories
 
 
 class ConversationServiceImpl:
@@ -38,10 +39,12 @@ class ConversationServiceImpl:
                                 "safety": s["safety"].category, "created_at": now})
         if s["safety"].flagged:
             return
-        if self.memory_allowed(s["patient_id"]):  # re-checked at write time (revocation mid-turn)
-            self.memory.add(MemoryRecord(id=new_id("mem"), patient_id=s["patient_id"], kind="event",
-                                         text=s["text"][:1000], language=s["language"],
-                                         source_turn_id=s["turn_id"], created_at=now, expires_at=None))
+        facts = select_memories(s["text"])  # A04: only personal facts, never the raw transcript
+        if facts and self.memory_allowed(s["patient_id"]):  # consent re-checked before embedding/write
+            for fact in facts:
+                self.memory.add(MemoryRecord(id=new_id("mem"), patient_id=s["patient_id"], kind="fact",
+                                             text=fact[:1000], language=s["language"],
+                                             source_turn_id=s["turn_id"], created_at=now, expires_at=None))
         if s["emotion"] != "unknown":
             self.sink.record(s["patient_id"], EmotionEvent(
                 id=new_id("emo"), label=s["emotion"], intensity=max(1, min(5, round(s["confidence"] * 5))),

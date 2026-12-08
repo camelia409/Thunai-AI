@@ -65,7 +65,11 @@ class Settings:
     tts_provider: str = "mock"
     tts_model: str = ""
     tts_voice: str = ""
-    memory_backend: str = "memory"
+    memory_backend: str = "memory"       # memory (offline mock) | chroma (A04 persistent)
+    chroma_dir: str = "data/chroma"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    embed_model: str = "nomic-embed-text"
+    memory_max_distance: float = 0.33    # cosine distance cut-off (A04 calibration: related <=0.29, unrelated >=0.34)
     graph_memory_enabled: bool = False
 
 
@@ -140,5 +144,9 @@ def get_settings() -> Settings:
         tts_model=_env("TTS_MODEL"),
         tts_voice=_env("TTS_VOICE"),
         memory_backend=_env("MEMORY_BACKEND", default="memory"),
+        chroma_dir=_env("THUNAI_CHROMA_DIR", default="data/chroma"),
+        ollama_base_url=_env("OLLAMA_BASE_URL", default="http://127.0.0.1:11434"),
+        embed_model=_env("EMBED_MODEL", default="nomic-embed-text"),
+        memory_max_distance=float(_env("MEMORY_MAX_DISTANCE", default="0.33")),
         graph_memory_enabled=_bool(_env("GRAPH_MEMORY_ENABLED", "THUNAI_NEO4J_ENABLED"), False),
     )

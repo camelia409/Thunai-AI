@@ -17,7 +17,7 @@ dev = ["pytest>=8", "pyyaml>=6", "jsonschema>=4", "openapi-spec-validator>=0.7"]
 # Optional groups - NOT installed in the project venv. Abi approves any change.
 # Floors = versions import/run-checked on Python 3.13.6 in F04 (docs/PROVIDER_MATRIX.md).
 ai = ["langchain-core>=1.9"]
-memory = ["chromadb>=1.5"]
+memory = ["chromadb>=1.5,<1.6"]  # A04: verified 1.5.9; install: pip install -e .[memory]
 graph = ["neo4j>=6.4"]
 speech = ["edge-tts>=7.4"]
 voice-local = ["faster-whisper>=1.2"]  # model weights downloaded separately, only with approval
