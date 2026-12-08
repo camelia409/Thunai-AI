@@ -4,6 +4,14 @@ import '../../core/api_config.dart';
 import 'support_transport_io.dart'
     if (dart.library.js_interop) 'support_transport_web.dart';
 
+typedef SupportRequest =
+    Future<(int, String)> Function(
+      Uri uri,
+      String method,
+      String token,
+      String? body,
+    );
+
 final class SupportApiError implements Exception {
   const SupportApiError(this.status, this.code);
 
@@ -76,9 +84,11 @@ final class MoodObservation {
 }
 
 final class SupportApi {
-  const SupportApi(this.token);
+  const SupportApi(this.token, {SupportRequest? sendRequest})
+    : _sendRequest = sendRequest ?? sendSupportRequest;
 
   final String token;
+  final SupportRequest _sendRequest;
 
   Future<Map<SupportConsent, bool>> consent() async {
     final json = await _request('GET', 'consent');
@@ -115,7 +125,7 @@ final class SupportApi {
     Map<String, dynamic>? body,
   }) async {
     final base = ApiConfig.baseUrl.replaceFirst(RegExp(r'/+$'), '');
-    final (status, content) = await sendSupportRequest(
+    final (status, content) = await _sendRequest(
       Uri.parse('$base/v1/support/$path'),
       method,
       token,

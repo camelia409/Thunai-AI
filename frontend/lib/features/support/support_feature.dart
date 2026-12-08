@@ -6,8 +6,10 @@ import 'mood_trend.dart';
 import 'support_api.dart';
 
 class SupportFeature extends StatefulWidget {
-  const SupportFeature({super.key});
+  const SupportFeature({super.key, this.sendRequest});
   static const route = '/support';
+
+  final SupportRequest? sendRequest;
 
   @override
   State<SupportFeature> createState() => _SupportFeatureState();
@@ -76,7 +78,7 @@ class _SupportFeatureState extends State<SupportFeature> {
       _tokenInput.clear();
       FocusManager.instance.primaryFocus?.unfocus();
       setState(() {
-        _api = SupportApi(token);
+        _api = SupportApi(token, sendRequest: widget.sendRequest);
         _role = role;
         _error = null;
       });
