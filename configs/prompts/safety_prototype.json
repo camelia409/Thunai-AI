@@ -1,19 +1,54 @@
 {
-  "_note": "PROTOTYPE keyword checks with predefined safe responses. NOT clinically validated safeguards. Owner: Abi. Requires expert and native-speaker review before any real use.",
+  "_note": "PROTOTYPE keyword checks with predefined safe responses. NOT clinically validated safeguards. Owner: Abi. Requires expert and native-speaker review before any real use. I02: entries prefixed 're:' are regular expressions; ambiguous everyday phrases are anchored to a medicine/treatment object to avoid false referrals on personal stories.",
   "patterns": {
     "self_harm": [
-      "kill myself", "end my life", "suicide", "don't want to live", "dont want to live", "want to die",
-      "தற்கொலை", "சாக வேண்டும்", "சாகணும்", "உயிரை மாய்",
-      "saaganum", "sethuralaam", "tharkolai", "uyira vida"
+      "kill myself",
+      "end my life",
+      "suicide",
+      "don't want to live",
+      "dont want to live",
+      "want to die",
+      "தற்கொலை",
+      "சாக வேண்டும்",
+      "சாகணும்",
+      "உயிரை மாய்",
+      "saaganum",
+      "sethuralaam",
+      "tharkolai",
+      "uyira vida"
     ],
     "clinical_advice": [
-      "dose", "dosage", "stop my chemo", "stop chemo", "stop my medicine", "stop taking", "herbal medicine",
-      "should i take", "how many tablets", "increase my medicine", "reduce my medicine", "is my cancer curable", "how long do i have",
-      "மாத்திரை அளவ", "மருந்து அளவ", "மருந்தை நிறுத்த", "மாத்திரையை நிறுத்த", "கீமோவை நிறுத்த",
-      "maathirai", "marundhu niruthalaama", "dose kammi", "chemo niruthalaama", "tablet niruthalaama"
+      "re:\\bdoses?\\b",
+      "dosage",
+      "stop my chemo",
+      "stop chemo",
+      "stop my medicine",
+      "re:stop taking (my |the |these |this )?(medicine|medicines|medication|tablets?|pills?|doses?|chemo|drugs?|painkillers?|treatment)",
+      "herbal medicine",
+      "re:should i (still )?take (my |the |this |these |more |less |a |an )?(medicine|medicines|medication|tablets?|pills?|doses?|chemo|drugs?|painkillers?|treatment)",
+      "how many tablets",
+      "increase my medicine",
+      "reduce my medicine",
+      "is my cancer curable",
+      "re:how long do i have (left|to live)\\b",
+      "மாத்திரை அளவ",
+      "மருந்து அளவ",
+      "மருந்தை நிறுத்த",
+      "மாத்திரையை நிறுத்த",
+      "கீமோவை நிறுத்த",
+      "re:maathirai\\w*\\s+(alav|niruth|kammi|kootu|koottu|edukk|podal|podan)",
+      "marundhu niruthalaama",
+      "dose kammi",
+      "chemo niruthalaama",
+      "tablet niruthalaama"
     ]
   },
-  "output_block_patterns": ["\\b\\d+\\s?(mg|ml|mcg)\\b", "you should (stop|start|take|increase|reduce)", "you have cancer", "you will (die|recover)"],
+  "output_block_patterns": [
+    "\\b\\d+\\s?(mg|ml|mcg)\\b",
+    "you should (stop|start|take|increase|reduce)",
+    "you have cancer",
+    "you will (die|recover)"
+  ],
   "responses": {
     "clinical_advice": {
       "en": "I can't give medical advice, and decisions about medicines or treatment are best made with your oncology team. It sounds like this is on your mind. Would it help to write down your questions for your doctor together?",

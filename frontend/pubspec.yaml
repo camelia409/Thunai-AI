@@ -7,8 +7,11 @@ environment:
   sdk: ^3.11.4
 
 dependencies:
+  audioplayers: ^6.7.1  # 6.8 needs Flutter >=3.44; local SDK is 3.41.6
   flutter:
     sdk: flutter
+  http: ^1.6.0
+  record: ^6.1.1  # ^7 needs Dart >=3.12; local SDK is Flutter 3.41.6 / Dart 3.11.4
 
 dev_dependencies:
   flutter_test:

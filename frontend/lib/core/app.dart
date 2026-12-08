@@ -3,7 +3,12 @@
 import 'package:flutter/material.dart';
 
 import '../features/support/support_feature.dart';
+import '../features/voice/voice_api_client.dart';
+import '../features/voice/voice_controller.dart';
 import '../features/voice/voice_feature.dart';
+import '../features/voice/voice_live_adapters.dart';
+import '../features/voice/voice_screen.dart';
+import 'api_config.dart';
 
 class ThunaiApp extends StatelessWidget {
   const ThunaiApp({super.key});
@@ -15,7 +20,7 @@ class ThunaiApp extends StatelessWidget {
       theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
       routes: {
         '/': (_) => const _HomeShell(),
-        VoiceFeature.route: (_) => const VoiceFeature(),
+        VoiceFeature.route: (_) => const VoiceEntry(),
         SupportFeature.route: (_) => const SupportFeature(),
       },
     );
@@ -39,6 +44,64 @@ class _HomeShell extends StatelessWidget {
           onTap: () => Navigator.pushNamed(context, SupportFeature.route),
         ),
       ]),
+    );
+  }
+}
+
+/// Voice route. The demo token is typed at runtime and held in memory only:
+/// it is never compiled into the build (no --dart-define), stored or logged.
+/// "Use mock" runs the screen fully offline. Real recording is web-only (J03).
+class VoiceEntry extends StatefulWidget {
+  const VoiceEntry({super.key});
+
+  @override
+  State<VoiceEntry> createState() => _VoiceEntryState();
+}
+
+class _VoiceEntryState extends State<VoiceEntry> {
+  final _token = TextEditingController();
+  VoiceController? _controller;
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
+
+  void _useMock() => setState(() =>
+      _controller = VoiceController(recorder: MockRecorder(), api: MockVoiceApi()));
+
+  void _useLive() {
+    final token = _token.text.trim();
+    if (token.isEmpty) return;
+    _token.clear();
+    final transport = HttpTransport(ApiConfig.baseUrl.replaceFirst(RegExp(r'/+$'), ''), token);
+    final api = HttpVoiceApi(transport);
+    setState(() => _controller = VoiceController(
+        recorder: MicRecorder(), api: api, conversation: api, player: ReplyPlayer(transport)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller != null) return VoiceScreen(controller: controller);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Voice')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(
+            key: const Key('voice-token'),
+            controller: _token,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Demo access token (synthetic patient)'),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _useLive, child: const Text('Connect')),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: _useMock, child: const Text('Use mock')),
+        ]),
+      ),
     );
   }
 }

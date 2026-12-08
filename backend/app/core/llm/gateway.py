@@ -147,7 +147,9 @@ def compose(system: str, messages: list[dict], language: ResolvedLanguage) -> tu
     ctx = messages[-1].get("context", {}) or {}
     parts = [system, LANGUAGE_RULE[language],
              "Keep it to 2-4 short sentences. Be gentle; ask at most one open question. "
-             "Do not diagnose, prescribe, or mention doses; suggest the care team for medical questions."]
+             "Do not diagnose, prescribe, or mention doses. Only if the person asks a medical or treatment "
+             "question, gently suggest asking their care team. For loneliness, grief, fear or everyday "
+             "stories, respond to the feelings and the story itself; do not mention doctors or the medical team."]
     if ctx.get("emotion") and ctx["emotion"] != "unknown":
         parts.append(f"The person seems to be feeling {ctx['emotion']}.")
     if ctx.get("memory"):

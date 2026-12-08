@@ -16,17 +16,24 @@ OK = SafetyResult(flagged=False, category="none", action="none")
 class PrototypeGuardrails:
     def __init__(self, config_path: Path = CONFIG):
         cfg = json.loads(config_path.read_text(encoding="utf-8"))
-        self.patterns = {k: [p.lower() for p in v] for k, v in cfg["patterns"].items()}
+        # Plain entries: case-insensitive substring. "re:" entries: case-insensitive regex (I02).
+        self.patterns = {k: [p.lower() for p in v if not p.startswith("re:")] for k, v in cfg["patterns"].items()}
+        self.regexes = {k: [re.compile(p[3:], re.I) for p in v if p.startswith("re:")]
+                        for k, v in cfg["patterns"].items()}
         self.output_block = [re.compile(p, re.I) for p in cfg["output_block_patterns"]]
         self.responses = cfg["responses"]
 
     def check_input(self, text: str, language: ResolvedLanguage) -> SafetyResult:
         t = text.lower()
-        if any(p in t for p in self.patterns["self_harm"]):
+        if self._hit("self_harm", t):
             return SafetyResult(flagged=True, category="self_harm", action="crisis_support")
-        if any(p in t for p in self.patterns["clinical_advice"]):
+        if self._hit("clinical_advice", t):
             return SafetyResult(flagged=True, category="clinical_advice", action="safe_fallback")
         return OK
+
+    def _hit(self, category: str, lowered: str) -> bool:
+        return (any(p in lowered for p in self.patterns.get(category, []))
+                or any(r.search(lowered) for r in self.regexes.get(category, [])))
 
     def check_output(self, text: str, language: ResolvedLanguage) -> SafetyResult:
         if any(r.search(text) for r in self.output_block):

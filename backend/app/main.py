@@ -16,7 +16,7 @@ from app.modules.conversation.service import ConversationServiceImpl
 from app.modules.support.repository import SupportRepository
 from app.modules.support.router import router as support_router
 from app.modules.support.service import SupportService
-from app.modules.voice.providers import MockSTT, MockTTS
+from app.modules.voice.live_providers import build_stt, build_tts
 from app.modules.voice.router import router as voice_router
 from app.modules.voice.service import VoiceService
 
@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
     gateway = build_gateway(settings.mock_mode, settings.llm_provider, settings.llm_fallback_providers,
                             settings)
     app.state.support_service = support
-    app.state.voice_service = VoiceService(stt=MockSTT(), tts=MockTTS())  # live adapters: Janet
+    app.state.voice_service = VoiceService(stt=build_stt(settings), tts=build_tts(settings))  # J02-v2 factories
     app.state.conversation_service = ConversationServiceImpl(
         gateway=gateway, guardrails=PrototypeGuardrails(), memory=InMemoryMemoryStore(),
         emotion_sink=support,  # EmotionEventSink implemented by support
