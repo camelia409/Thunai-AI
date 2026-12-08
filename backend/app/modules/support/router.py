@@ -1,4 +1,6 @@
 """Support router (owner: Rishi). Prefix /v1/support is frozen."""
+import io
+import wave
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
@@ -71,12 +73,17 @@ async def create_legacy(request: Request, audio: UploadFile = File(...), title: 
     fmt = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if fmt not in LEGACY_FORMATS:
         raise ApiError("UNSUPPORTED_MEDIA_TYPE")
-    import io
-    import wave
-    try:
-        with wave.open(io.BytesIO(data)) as w:
-            duration = int(w.getnframes() * 1000 / w.getframerate())
-    except Exception:  # noqa: BLE001 - non-wav: estimate at 128 kbps
+    if fmt == "wav":
+        try:
+            with wave.open(io.BytesIO(data)) as wav:
+                frames = wav.getnframes()
+                frame_size = wav.getnchannels() * wav.getsampwidth()
+                if not frames or len(wav.readframes(frames)) != frames * frame_size:
+                    raise ApiError("VALIDATION_ERROR")
+                duration = max(1, frames * 1000 // wav.getframerate())
+        except (EOFError, ValueError, wave.Error) as exc:
+            raise ApiError("VALIDATION_ERROR") from exc
+    else:  # Preserve the prototype's estimate for compressed audio at 128 kbps.
         duration = max(1, len(data) * 8 // 128)
     return svc(request).create_legacy(caller, audio=data, fmt=fmt, duration_ms=duration, title=title,
                                       language=language.value, trusted_contact_id=trusted_contact_id)

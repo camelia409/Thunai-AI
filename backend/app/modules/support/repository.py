@@ -23,14 +23,32 @@ create table if not exists delivery_simulation_events (id text primary key, lega
 
 class SupportRepository:
     def __init__(self, path: str = ":memory:"):
-        if path and path != ":memory:":
+        persistent = bool(path) and path != ":memory:"
+        if persistent:
             database_path = Path(path).expanduser()
             database_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             path = str(database_path)
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        self.db.row_factory = sqlite3.Row
-        self.db.executescript(SCHEMA)
+        try:
+            self.db.row_factory = sqlite3.Row
+            self.db.execute("PRAGMA secure_delete = ON")
+            if persistent:
+                self._prepare_persistent_storage()
+            self.db.executescript(SCHEMA)
+        except sqlite3.Error:
+            self.db.close()
+            raise
         self.lock = threading.RLock()
+
+    def _prepare_persistent_storage(self) -> None:
+        # A WAL delete can leave the previous audio in the main database until a checkpoint.
+        mode = self.db.execute("PRAGMA journal_mode = DELETE").fetchone()[0]
+        if mode != "delete":
+            raise sqlite3.OperationalError("Support storage requires DELETE journal mode")
+        if self.db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            # Rebuild once to remove free pages left by older versions without secure_delete.
+            self.db.execute("VACUUM")
+            self.db.execute("PRAGMA user_version = 1")
 
     def query(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self.lock:

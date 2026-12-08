@@ -20,6 +20,7 @@ from app.core.ids import new_id, utcnow
 from app.modules.support.repository import SupportRepository
 
 RELEASE_BLOCK_REASON = "Prototype: release blocked; check-in and release-consent conditions not implemented."
+LEGACY_METADATA = "id, title, language, status, trusted_contact_id, audio_format, duration_ms, created_at, updated_at, sealed_at"
 
 
 def _iso(dt: datetime) -> str:
@@ -89,7 +90,8 @@ class SupportService:
 
     # ---- legacy ----
     def _row(self, caller: CallerContext, legacy_id: str):
-        rows = self.repo.query("select * from legacy_messages where id=? and patient_id=? and status!='deleted'",
+        rows = self.repo.query(f"select {LEGACY_METADATA} from legacy_messages "
+                               "where id=? and patient_id=? and status!='deleted'",
                                (legacy_id, caller.patient_id))
         if not rows:
             raise ApiError("NOT_FOUND")
@@ -109,7 +111,8 @@ class SupportService:
             raise ApiError("VALIDATION_ERROR")
 
     def list_legacy(self, caller: CallerContext) -> list[LegacyMessage]:
-        rows = self.repo.query("select * from legacy_messages where patient_id=? and status!='deleted' "
+        rows = self.repo.query(f"select {LEGACY_METADATA} from legacy_messages "
+                               "where patient_id=? and status!='deleted' "
                                "order by created_at", (caller.patient_id,))
         return [self._model(r) for r in rows]
 
@@ -125,32 +128,36 @@ class SupportService:
         return self._model(self._row(caller, lid))
 
     def update_legacy(self, caller: CallerContext, legacy_id: str, req: LegacyUpdateRequest) -> LegacyMessage:
-        r = self._row(caller, legacy_id)
-        if not req.model_fields_set:
-            raise ApiError("VALIDATION_ERROR")
-        self._check_contact(caller, req.trusted_contact_id)
-        status, title, tct, sealed_at = r["status"], r["title"], r["trusted_contact_id"], r["sealed_at"]
-        if req.title is not None or req.trusted_contact_id is not None:
-            if status != "draft":
-                raise ApiError("INVALID_STATE")
-            title, tct = req.title or title, req.trusted_contact_id or tct
-        now = _iso(utcnow())
-        if req.action == "seal":
-            if status != "draft" or not tct:
-                raise ApiError("INVALID_STATE")
-            status, sealed_at = "sealed", now
-        elif req.action == "revoke":
-            if status not in ("draft", "sealed"):
-                raise ApiError("INVALID_STATE")
-            status = "revoked"
-        self.repo.execute("update legacy_messages set title=?, trusted_contact_id=?, status=?, sealed_at=?, "
-                          "updated_at=? where id=?", (title, tct, status, sealed_at, now, legacy_id))
-        return self._model(self._row(caller, legacy_id))
+        with self.repo.transaction(write=True):
+            r = self._row(caller, legacy_id)
+            if not req.model_fields_set:
+                raise ApiError("VALIDATION_ERROR")
+            self._check_contact(caller, req.trusted_contact_id)
+            status, title, tct, sealed_at = r["status"], r["title"], r["trusted_contact_id"], r["sealed_at"]
+            if req.title is not None or req.trusted_contact_id is not None:
+                if status != "draft":
+                    raise ApiError("INVALID_STATE")
+                title, tct = req.title or title, req.trusted_contact_id or tct
+            now = _iso(utcnow())
+            if req.action == "seal":
+                if status != "draft" or not tct:
+                    raise ApiError("INVALID_STATE")
+                status, sealed_at = "sealed", now
+            elif req.action == "revoke":
+                if status not in ("draft", "sealed"):
+                    raise ApiError("INVALID_STATE")
+                status = "revoked"
+            self.repo.execute("update legacy_messages set title=?, trusted_contact_id=?, status=?, sealed_at=?, "
+                              "updated_at=? where id=? and patient_id=?",
+                              (title, tct, status, sealed_at, now, legacy_id, caller.patient_id))
+            return self._model(self._row(caller, legacy_id))
 
     def delete_legacy(self, caller: CallerContext, legacy_id: str) -> None:
-        self._row(caller, legacy_id)
-        self.repo.execute("update legacy_messages set status='deleted', audio=NULL, title='[deleted]', "
-                          "updated_at=? where id=?", (_iso(utcnow()), legacy_id))
+        with self.repo.transaction(write=True):
+            self._row(caller, legacy_id)
+            self.repo.execute("update legacy_messages set status='deleted', audio=NULL, title='[deleted]', "
+                              "trusted_contact_id=NULL, sealed_at=NULL, updated_at=? where id=? and patient_id=?",
+                              (_iso(utcnow()), legacy_id, caller.patient_id))
 
     def _event(self, legacy_id, patient_id, actor, event_type, reason) -> DeliverySimulationEvent:
         ev = DeliverySimulationEvent(id=new_id("dse"), legacy_id=legacy_id, event_type=event_type,

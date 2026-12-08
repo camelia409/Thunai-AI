@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'legacy_api.dart';
+import 'legacy_feature.dart';
 import 'mood_trend.dart';
 import 'support_api.dart';
 
@@ -27,6 +29,7 @@ class _SupportFeatureState extends State<SupportFeature> {
   String? _error;
   bool _busy = false;
   bool _visible = true;
+  bool _patientSessionVerified = false;
   int _requestId = 0;
 
   bool get _isCaregiver => _role == SupportRole.caregiver;
@@ -93,6 +96,7 @@ class _SupportFeatureState extends State<SupportFeature> {
     setState(() {
       _api = null;
       _role = null;
+      _patientSessionVerified = false;
       _consent.clear();
       _observations = const [];
       _error = error;
@@ -120,6 +124,9 @@ class _SupportFeatureState extends State<SupportFeature> {
     try {
       final consent = await api.consent();
       if (!_isCurrent(request)) return;
+      if (!caregiver && !_patientSessionVerified) {
+        setState(() => _patientSessionVerified = true);
+      }
       final observations =
           caregiver && consent[SupportConsent.moodSharing] != true
           ? const <MoodObservation>[]
@@ -302,6 +309,23 @@ class _SupportFeatureState extends State<SupportFeature> {
           _isCaregiver ? 'Caregiver view' : 'Patient view',
           style: theme.textTheme.titleSmall?.copyWith(color: colors.primary),
         ),
+        if (_patientSessionVerified) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                final api = LegacyApi(_api!.token);
+                Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => LegacyFeature(api: api)),
+                );
+              },
+              icon: const Icon(Icons.mic_none),
+              label: const Text('Legacy messages'),
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         if (_error case final message?) ...[
           _errorText(context, message),
