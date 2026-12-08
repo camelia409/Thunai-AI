@@ -33,6 +33,20 @@ class _FailingApi extends MockVoiceApi {
   Future<Transcript> transcribe(Uint8List audio, String language) async => throw Exception('offline');
 }
 
+class _SpyPlayer implements PlayerPort {
+  _SpyPlayer({this.fail = false});
+  final bool fail;
+  final played = <String>[];
+  @override
+  Future<void> play(String audioRef) async {
+    if (fail) throw Exception('no audio');
+    played.add(audioRef);
+  }
+
+  @override
+  Future<void> stop() async {}
+}
+
 Future<void> _speak(WidgetTester t) async {
   await t.tap(find.byIcon(Icons.mic));
   await t.pump();
@@ -114,6 +128,30 @@ void main() {
     await t.tap(find.byIcon(Icons.send));
     await t.pumpAndSettle();
     expect(talk.sent, isEmpty);
+  });
+
+  for (final fail in [false, true]) {
+    testWidgets('reply audio ${fail ? 'failure keeps the text' : 'plays after sending'}', (t) async {
+      final player = _SpyPlayer(fail: fail);
+      final c = VoiceController(recorder: MockRecorder(), api: MockVoiceApi(), player: player);
+      await t.pumpWidget(MaterialApp(home: VoiceScreen(controller: c)));
+      await _speak(t);
+      await t.ensureVisible(find.text('Send'));
+      await t.tap(find.text('Send'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('reply')), findsOneWidget);
+      expect(player.played, fail ? isEmpty : ['mock-audio-ref']);
+      expect(find.textContaining('could not play'), fail ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('recording stops by itself at the time limit', (t) async {
+    final c = await _pump(t);
+    await t.tap(find.byIcon(Icons.mic));
+    await t.pump();
+    await t.pump(maxRecording + const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect(c.stage, VoiceStage.review);
   });
 
   testWidgets('language choice reaches the transcript', (t) async {

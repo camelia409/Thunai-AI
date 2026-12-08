@@ -14,6 +14,9 @@ class _Fake implements ApiTransport {
   }
 
   @override
+  Future<Uint8List> getBytes(String path) async => Uint8List(3);
+
+  @override
   Future<Map<String, dynamic>> postAudio(
       String path, Uint8List audio, String filename, Map<String, String> fields) async {
     calls[path] = fields;

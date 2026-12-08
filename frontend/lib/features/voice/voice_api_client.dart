@@ -9,6 +9,7 @@ abstract class ApiTransport {
   Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body);
   Future<Map<String, dynamic>> postAudio(
       String path, Uint8List audio, String filename, Map<String, String> fields);
+  Future<Uint8List> getBytes(String path);
 }
 
 class HttpVoiceApi implements VoiceApiPort, ConversationPort {

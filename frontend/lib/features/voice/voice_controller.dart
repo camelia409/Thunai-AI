@@ -1,6 +1,7 @@
 // Owner: Janet. Voice screen state + the two ports it depends on.
 // Mock-first: MockRecorder / MockVoiceApi need no packages, mic or backend.
 // Real adapters (mic recording, HTTP to /v1/voice/*) implement the same ports later.
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 enum VoiceStage { idle, recording, transcribing, review, replying, done, error }
@@ -47,6 +48,15 @@ abstract class ConversationPort {
   Future<Reply> reply(String text, String language);
 }
 
+/// Plays a reply from its audio reference.
+abstract class PlayerPort {
+  Future<void> play(String audioRef);
+  Future<void> stop();
+}
+
+/// Sarvam's short-audio limit is 30 s, so recording stops itself just before.
+const maxRecording = Duration(seconds: 28);
+
 class MockConversation implements ConversationPort {
   @override
   Future<Reply> reply(String text, String language) async =>
@@ -83,13 +93,16 @@ class MockVoiceApi implements VoiceApiPort {
 }
 
 class VoiceController extends ChangeNotifier {
-  VoiceController({required this.recorder, required this.api, ConversationPort? conversation})
+  VoiceController({required this.recorder, required this.api, ConversationPort? conversation, this.player})
       : conversation = conversation ?? MockConversation();
   final RecorderPort recorder;
   final VoiceApiPort api;
   final ConversationPort conversation;
   Reply? reply;
   String? audioRef;
+  final PlayerPort? player;
+  bool playbackFailed = false;
+  Timer? _limit;
 
   VoiceStage stage = VoiceStage.idle;
   VoiceError? error;
@@ -115,7 +128,11 @@ class VoiceController extends ChangeNotifier {
     reply = null;
     audioRef = null;
     try {
+      await _stopPlayback();
       await recorder.start();
+      _limit = Timer(maxRecording, () {
+        if (stage == VoiceStage.recording) _finish();
+      });
       _set(VoiceStage.recording);
     } on MicPermissionDenied {
       _set(VoiceStage.error, err: VoiceError.permissionDenied);
@@ -125,6 +142,7 @@ class VoiceController extends ChangeNotifier {
   }
 
   Future<void> _finish() async {
+    _limit?.cancel();
     _set(VoiceStage.transcribing);
     try {
       final audio = await recorder.stop();
@@ -158,6 +176,25 @@ class VoiceController extends ChangeNotifier {
       audioRef = null; // the written reply is still shown
     }
     _set(VoiceStage.done);
+    await replay();
+  }
+
+  /// Play (or replay) the spoken reply. The written reply stays visible if this fails.
+  Future<void> replay() async {
+    if (player == null || audioRef == null) return;
+    playbackFailed = false;
+    try {
+      await player!.play(audioRef!);
+    } catch (_) {
+      playbackFailed = true;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _stopPlayback() async {
+    try {
+      await player?.stop();
+    } catch (_) {}
   }
 
   /// Text fallback: the patient typed the words, so they go straight out.

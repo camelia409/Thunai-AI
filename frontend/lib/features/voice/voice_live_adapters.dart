@@ -1,0 +1,91 @@
+// Owner: Janet. Real adapters: microphone (record), authenticated HTTP (http), playback (audioplayers).
+import 'dart:convert';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:record/record.dart';
+import 'voice_api_client.dart';
+import 'voice_controller.dart';
+
+const _timeout = Duration(seconds: 30);
+
+class HttpTransport implements ApiTransport {
+  HttpTransport(this.baseUrl, this.token, {http.Client? client})
+      : _client = client ?? http.Client();
+  final String baseUrl;
+  final String token;
+  final http.Client _client;
+
+  Map<String, String> get _auth => {'Authorization': 'Bearer $token'};
+  Uri _uri(String path) => Uri.parse('$baseUrl$path');
+
+  http.Response _check(http.Response r) {
+    // Status only: never put patient text or the token in an error.
+    if (r.statusCode < 200 || r.statusCode >= 300) {
+      throw Exception('request failed with status ${r.statusCode}');
+    }
+    return r;
+  }
+
+  Map<String, dynamic> _json(http.Response r) =>
+      jsonDecode(utf8.decode(_check(r).bodyBytes)) as Map<String, dynamic>;
+
+  @override
+  Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body) async =>
+      _json(await _client
+          .post(_uri(path),
+              headers: {..._auth, 'Content-Type': 'application/json'}, body: jsonEncode(body))
+          .timeout(_timeout));
+
+  @override
+  Future<Map<String, dynamic>> postAudio(
+      String path, Uint8List audio, String filename, Map<String, String> fields) async {
+    final request = http.MultipartRequest('POST', _uri(path))
+      ..headers.addAll(_auth)
+      ..fields.addAll(fields)
+      ..files.add(http.MultipartFile.fromBytes('audio', audio, filename: filename));
+    final streamed = await _client.send(request).timeout(_timeout);
+    return _json(await http.Response.fromStream(streamed).timeout(_timeout));
+  }
+
+  @override
+  Future<Uint8List> getBytes(String path) async =>
+      _check(await _client.get(_uri(path), headers: _auth).timeout(_timeout)).bodyBytes;
+}
+
+/// Web only for now: `stop` returns a blob URL that is read into memory. Nothing is written to disk.
+class MicRecorder implements RecorderPort {
+  final _recorder = AudioRecorder();
+
+  @override
+  Future<void> start() async {
+    if (!kIsWeb) throw UnsupportedError('recording is wired for the web build only');
+    if (!await _recorder.hasPermission()) throw MicPermissionDenied();
+    await _recorder.start(
+        const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1),
+        path: '');
+  }
+
+  @override
+  Future<Uint8List> stop() async {
+    final url = await _recorder.stop();
+    if (url == null) throw SilenceDetected();
+    return (await http.get(Uri.parse(url))).bodyBytes;
+  }
+}
+
+/// Downloads the reply audio with the patient's token, then plays it from memory.
+class ReplyPlayer implements PlayerPort {
+  ReplyPlayer(this.transport);
+  final ApiTransport transport;
+  final _player = AudioPlayer();
+
+  @override
+  Future<void> play(String audioRef) async {
+    final bytes = await transport.getBytes(audioRef);
+    await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+  }
+
+  @override
+  Future<void> stop() => _player.stop();
+}
