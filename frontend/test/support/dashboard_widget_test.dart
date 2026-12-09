@@ -6,6 +6,96 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thunai_ai/features/support/support_feature.dart';
 
 void main() {
+  testWidgets('patient confirms deletion before memory is turned off', (
+    tester,
+  ) async {
+    final server = _DashboardServer()..memoryGranted = true;
+    await _openDashboard(tester, server, role: 'patient');
+    await _openDeletion(tester);
+    expect(server.deletions, 0);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(server.deletions, 0);
+    expect(_memorySwitch(tester).value, isTrue);
+
+    await _openDeletion(tester);
+    await _confirmDeletion(tester);
+    expect(server.deletions, 1);
+    expect(_memorySwitch(tester).value, isFalse);
+    expect(
+      find.text('Your memories were deleted. Memory is now off.'),
+      findsOneWidget,
+    );
+    expect(server.consentReads, 2);
+  });
+
+  testWidgets('unconfirmed deletion refreshes consent and offers retry', (
+    tester,
+  ) async {
+    final server = _DashboardServer()
+      ..memoryGranted = true
+      ..deletionResponse = (503, '{"code":"STORAGE_UNAVAILABLE"}');
+    await _openDashboard(tester, server, role: 'patient');
+    await _openDeletion(tester);
+    await _confirmDeletion(tester);
+    expect(find.textContaining('Your memories were deleted'), findsNothing);
+    expect(
+      find.text('Deletion couldn’t be confirmed. Please try again.'),
+      findsOneWidget,
+    );
+    expect(_memorySwitch(tester).value, isFalse);
+    expect(server.consentReads, 2);
+
+    server.deletionResponse = null;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(server.deletions, 1);
+    await _confirmDeletion(tester);
+    expect(server.deletions, 2);
+    expect(
+      find.text('Your memories were deleted. Memory is now off.'),
+      findsOneWidget,
+    );
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  testWidgets('unverified success payload never shows deletion success', (
+    tester,
+  ) async {
+    final server = _DashboardServer()
+      ..deletionResponse = (200, '{"remaining_count":1}');
+    await _openDashboard(tester, server, role: 'patient');
+    await _openDeletion(tester);
+    await _confirmDeletion(tester);
+    expect(find.textContaining('Your memories were deleted'), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('expired token during deletion returns to sign-in', (
+    tester,
+  ) async {
+    final server = _DashboardServer()
+      ..deletionResponse = (401, '{"code":"UNAUTHENTICATED"}');
+    await _openDashboard(tester, server, role: 'patient');
+    await _openDeletion(tester);
+    await _confirmDeletion(tester);
+    expect(find.text('Open dashboard'), findsOneWidget);
+    expect(find.textContaining('Your memories were deleted'), findsNothing);
+    expect(find.text('Delete My Memories'), findsNothing);
+  });
+
+  for (final role in ['caregiver', 'trusted_contact']) {
+    testWidgets('$role has no memory deletion control', (tester) async {
+      final server = _DashboardServer();
+      await _openDashboard(tester, server, role: role);
+      expect(find.text('Delete My Memories'), findsNothing);
+      expect(server.deletions, 0);
+      expect(
+        find.text(role == 'caregiver' ? 'Caregiver view' : 'Open dashboard'),
+        findsOneWidget,
+      );
+    });
+  }
   testWidgets('caregiver access follows grant and revocation on refresh', (
     tester,
   ) async {
@@ -112,6 +202,27 @@ void main() {
   );
 }
 
+SwitchListTile _memorySwitch(WidgetTester tester) =>
+    tester.widget<SwitchListTile>(
+      find.widgetWithText(SwitchListTile, 'Remember conversation details'),
+    );
+
+Future<void> _openDeletion(WidgetTester tester) async {
+  await tester.tap(find.text('Delete My Memories'));
+  await tester.pumpAndSettle();
+  expect(find.byType(AlertDialog), findsOneWidget);
+}
+
+Future<void> _confirmDeletion(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Delete memories'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 Future<void> _openDashboard(
   WidgetTester tester,
   _DashboardServer server, {
@@ -157,6 +268,10 @@ void _expectAccessOff() {
 
 class _DashboardServer {
   bool moodSharing = false;
+  bool memoryGranted = false;
+  int deletions = 0;
+  int consentReads = 0;
+  (int, String)? deletionResponse;
   int moodRequests = 0;
   bool consentTimeout = false;
   (int, String)? moodResponse;
@@ -170,6 +285,7 @@ class _DashboardServer {
   ) async {
     switch ((method, uri.path)) {
       case ('GET', '/v1/support/consent'):
+        consentReads++;
         if (consentTimeout) {
           throw TimeoutException('Consent endpoint timed out');
         }
@@ -178,7 +294,7 @@ class _DashboardServer {
           jsonEncode({
             'items': [
               {'scope': 'mood_sharing', 'granted': moodSharing},
-              {'scope': 'memory', 'granted': false},
+              {'scope': 'memory', 'granted': memoryGranted},
             ],
           }),
         );
@@ -201,6 +317,17 @@ class _DashboardServer {
       case ('PUT', '/v1/support/consent'):
         consentWrite = jsonDecode(body!);
         return (503, '{}');
+      case ('DELETE', '/v1/conversation/memory'):
+        expect(uri.queryParameters, {'confirm': 'delete-my-memories'});
+        expect(body, isNull);
+        deletions++;
+        memoryGranted = false;
+        if (deletionResponse case final response?) return response;
+        return (
+          200,
+          '{"deleted_count":3,"remaining_count":0,'
+              '"memory_consent_granted":false,"completed_at":"2026-12-09T12:00:00Z"}',
+        );
       default:
         throw StateError('Unexpected request: $method ${uri.path}');
     }

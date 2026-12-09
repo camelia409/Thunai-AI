@@ -91,7 +91,7 @@ final class SupportApi {
   final SupportRequest _sendRequest;
 
   Future<Map<SupportConsent, bool>> consent() async {
-    final json = await _request('GET', 'consent');
+    final json = await _request('GET', '/v1/support/consent');
     final items = (json['items'] as List).cast<Map<String, dynamic>>();
     final states = {
       for (final item in items)
@@ -105,18 +105,34 @@ final class SupportApi {
   Future<bool> setConsent(SupportConsent option, bool granted) async {
     final json = await _request(
       'PUT',
-      'consent',
+      '/v1/support/consent',
       body: {'scope': option.scope, 'granted': granted},
     );
     return json['granted'] as bool;
   }
 
   Future<List<MoodObservation>> mood() async {
-    final json = await _request('GET', 'mood?limit=50');
+    final json = await _request('GET', '/v1/support/mood?limit=50');
     return (json['items'] as List)
         .cast<Map<String, dynamic>>()
         .map(MoodObservation.fromJson)
         .toList();
+  }
+
+  Future<void> deleteMemories() async {
+    final result = await _request(
+      'DELETE',
+      '/v1/conversation/memory?confirm=delete-my-memories',
+    );
+    if (result case {
+      'deleted_count': int count,
+      'remaining_count': 0,
+      'memory_consent_granted': false,
+      'completed_at': String completedAt,
+    } when count >= 0 && DateTime.tryParse(completedAt) != null) {
+      return;
+    }
+    throw const FormatException('Memory deletion was not verified.');
   }
 
   Future<Map<String, dynamic>> _request(
@@ -126,12 +142,12 @@ final class SupportApi {
   }) async {
     final base = ApiConfig.baseUrl.replaceFirst(RegExp(r'/+$'), '');
     final (status, content) = await _sendRequest(
-      Uri.parse('$base/v1/support/$path'),
+      Uri.parse('$base$path'),
       method,
       token,
       body == null ? null : jsonEncode(body),
     );
-    if (status < 200 || status >= 300) {
+    if (status != 200) {
       String? code;
       if (status == 403) {
         try {

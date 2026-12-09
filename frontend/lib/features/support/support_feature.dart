@@ -7,6 +7,8 @@ import 'legacy_feature.dart';
 import 'mood_trend.dart';
 import 'support_api.dart';
 
+enum _MemoryDeletion { deleted, unconfirmed }
+
 class SupportFeature extends StatefulWidget {
   const SupportFeature({super.key, this.sendRequest});
   static const route = '/support';
@@ -27,6 +29,7 @@ class _SupportFeatureState extends State<SupportFeature> {
   Map<SupportConsent, bool> _consent = {};
   List<MoodObservation> _observations = const [];
   String? _error;
+  _MemoryDeletion? _memoryDeletion;
   bool _busy = false;
   bool _visible = true;
   bool _patientSessionVerified = false;
@@ -100,6 +103,7 @@ class _SupportFeatureState extends State<SupportFeature> {
       _consent.clear();
       _observations = const [];
       _error = error;
+      _memoryDeletion = null;
       _busy = false;
     });
   }
@@ -179,7 +183,12 @@ class _SupportFeatureState extends State<SupportFeature> {
     });
     try {
       final confirmed = await api.setConsent(option, granted);
-      if (_isCurrent(request)) setState(() => _consent[option] = confirmed);
+      if (_isCurrent(request)) {
+        setState(() {
+          _consent[option] = confirmed;
+          if (option == SupportConsent.memory) _memoryDeletion = null;
+        });
+      }
     } on SupportApiError catch (error) {
       if (!_isCurrent(request)) return;
       if (error.status == 401 || error.status == 403) {
@@ -201,6 +210,74 @@ class _SupportFeatureState extends State<SupportFeature> {
       _consent.remove(option);
       _error = 'Couldn’t confirm the change. Refresh to check your settings.';
     });
+  }
+
+  Future<void> _confirmMemoryDeletion() async {
+    final api = _api;
+    if (api == null || !_patientSessionVerified || _busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete your memories?'),
+        content: const Text(
+          'This removes your saved conversation memories and turns off '
+          'conversation memory. You can turn it on again later.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete memories'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _api != api || _busy) return;
+
+    final request = ++_requestId;
+    setState(() {
+      _busy = true;
+      _memoryDeletion = null;
+    });
+    try {
+      await api.deleteMemories();
+      if (!_isCurrent(request)) return;
+      setState(() {
+        _consent[SupportConsent.memory] = false;
+        _memoryDeletion = _MemoryDeletion.deleted;
+      });
+    } catch (error) {
+      if (!_isCurrent(request)) return;
+      if (error case SupportApiError(status: 401 || 403)) {
+        _disconnect(
+          'Access was denied. Enter a valid demo token and try again.',
+        );
+        return;
+      }
+      setState(() {
+        _consent.remove(SupportConsent.memory);
+        _memoryDeletion = _MemoryDeletion.unconfirmed;
+      });
+    }
+
+    try {
+      final consent = await api.consent();
+      if (_isCurrent(request)) setState(() => _consent = consent);
+    } catch (error) {
+      if (_isCurrent(request) &&
+          error is SupportApiError &&
+          (error.status == 401 || error.status == 403)) {
+        _disconnect(
+          'Access was denied. Enter a valid demo token and try again.',
+        );
+      }
+      // Keep the verified deletion result, or leave memory unavailable after a failure.
+    } finally {
+      if (_isCurrent(request)) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -421,6 +498,35 @@ class _SupportFeatureState extends State<SupportFeature> {
                   ? null
                   : (enabled) => _changeConsent(option, enabled),
             ),
+            if (_patientSessionVerified) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: _busy ? null : _confirmMemoryDeletion,
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
+                ),
+                child: const Text('Delete My Memories'),
+              ),
+              if (_memoryDeletion == _MemoryDeletion.deleted)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    granted == true
+                        ? 'Your memories were deleted.'
+                        : 'Your memories were deleted. Memory is now off.',
+                  ),
+                ),
+              if (_memoryDeletion == _MemoryDeletion.unconfirmed) ...[
+                _errorText(
+                  context,
+                  'Deletion couldn’t be confirmed. Please try again.',
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _confirmMemoryDeletion,
+                  child: const Text('Try again'),
+                ),
+              ],
+            ],
           ],
         ),
       ),
