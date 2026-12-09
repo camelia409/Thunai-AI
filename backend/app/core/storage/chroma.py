@@ -94,14 +94,20 @@ class ChromaMemoryStore:
         return out
 
     def delete_patient(self, patient_id: str) -> int:
+        """A05-D: delete every record of ONE patient. Failures RAISE (never a silent 0) so the
+        caller can report an explicit error instead of a false success."""
         try:
             ids = self.col.get(where={"patient_id": patient_id}, include=[])["ids"]
             if ids:
                 self.col.delete(ids=ids)
             return len(ids)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log.warning("memory delete failed type=%s", type(exc).__name__)
-            return 0
+            raise
+
+    def count_patient(self, patient_id: str) -> int:
+        """Records stored for one patient; raises if the store cannot be read."""
+        return len(self.col.get(where={"patient_id": patient_id}, include=[])["ids"])
 
 
 def build_memory_store(settings):

@@ -90,6 +90,42 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "503": { $ref: "#/components/responses/ProviderUnavailable" }
 
+  /v1/conversation/memory:
+    delete:
+      tags: [conversation]
+      operationId: deleteConversationMemory
+      x-owner: Abi
+      x-roles: [patient]
+      summary: Patient deletes ALL of their own conversation memories and turns memory consent off.
+      description: |
+        A05-D. The patient is identified only by the bearer token; there is no patient id in the
+        request. Workflow: memory consent is revoked first (new memory writes stop), then every
+        stored memory of this patient is deleted from the configured memory backend, then the
+        server verifies that none remain. Success (200) is returned only after verification.
+        Other patients' memories, mood observations, legacy recordings and consent for other
+        scopes are not touched. Conversation turns in flight cannot recreate deleted memories.
+        Repeating the request is safe (deleted_count 0). If revoking consent, deleting or
+        verifying fails, the response is 503 STORAGE_UNAVAILABLE and nothing is reported as
+        deleted; memory consent stays off. Scope: active records in the memory store. It does
+        not claim forensic erasure of backups, filesystem free space or storage-engine logs.
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          description: Explicit confirmation. Must be exactly `delete-my-memories`; anything else is 400.
+          schema: { type: string, const: delete-my-memories }
+      responses:
+        "200":
+          description: Deleted and verified.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemoryDeletionResponse" }
+              example: { deleted_count: 3, remaining_count: 0, memory_consent_granted: false, completed_at: "2026-12-09T12:00:00Z" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+
   /v1/voice/transcribe:
     post:
       tags: [voice]
@@ -453,6 +489,12 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
           example: { code: PROVIDER_UNAVAILABLE, message: "The service is temporarily unavailable.", request_id: req_demo0009 }
+    StorageUnavailable:
+      description: Stored data could not be changed or the change could not be verified (A05-D). Never a partial success.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: STORAGE_UNAVAILABLE, message: "Stored data could not be changed. Nothing was reported as done; please try again.", request_id: req_demo0010 }
 
   schemas:
     Id:
@@ -513,6 +555,7 @@ components:
         - UNSUPPORTED_MEDIA_TYPE
         - RATE_LIMITED
         - PROVIDER_UNAVAILABLE
+        - STORAGE_UNAVAILABLE
         - INTERNAL_ERROR
 
     Error:
@@ -684,6 +727,17 @@ components:
       properties:
         scope: { $ref: "#/components/schemas/ConsentScope" }
         granted: { type: boolean }
+
+    MemoryDeletionResponse:
+      type: object
+      additionalProperties: false
+      description: A05-D. Returned only after the deletion is verified.
+      required: [deleted_count, remaining_count, memory_consent_granted, completed_at]
+      properties:
+        deleted_count: { type: integer, minimum: 0, description: "Memories deleted by this request (0 when repeated)." }
+        remaining_count: { type: integer, const: 0 }
+        memory_consent_granted: { type: boolean, const: false }
+        completed_at: { $ref: "#/components/schemas/Timestamp" }
 
     MemoryRecord:
       type: object

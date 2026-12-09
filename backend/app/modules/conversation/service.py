@@ -3,14 +3,19 @@ from __future__ import annotations
 
 import threading
 
+import logging
+
 from app.core.contracts.interfaces import ConsentReader, EmotionEventSink, Guardrails, LLMGateway, MemoryStore
 from app.core.contracts.schemas import (
-    CallerContext, ConsentScope, ConversationRequest, ConversationResponse, EmotionEvent, EmotionObservation, MemoryRecord,
+    CallerContext, ConsentScope, ConsentUpdateRequest, ConversationRequest, ConversationResponse, EmotionEvent,
+    EmotionObservation, MemoryDeletionResponse, MemoryRecord,
 )
 from app.core.errors import ApiError
 from app.core.ids import new_id, utcnow
 from app.modules.conversation.graph import build_graph
 from app.modules.conversation.memory_policy import select_memories
+
+log = logging.getLogger("thunai.conversation")
 
 
 class ConversationServiceImpl:
@@ -20,6 +25,7 @@ class ConversationServiceImpl:
         self._sessions: dict[str, str] = {}  # session_id -> patient_id
         self._turns: list[dict] = []
         self._lock = threading.Lock()
+        self._memory_locks: dict[str, threading.Lock] = {}  # per patient: memory writes vs deletion
         self.graph = build_graph(gateway, guardrails, memory, self._persist, self.memory_allowed)
         self.last_trace: list[str] = []
 
@@ -40,15 +46,52 @@ class ConversationServiceImpl:
         if s["safety"].flagged:
             return
         facts = select_memories(s["text"])  # A04: only personal facts, never the raw transcript
-        if facts and self.memory_allowed(s["patient_id"]):  # consent re-checked before embedding/write
-            for fact in facts:
-                self.memory.add(MemoryRecord(id=new_id("mem"), patient_id=s["patient_id"], kind="fact",
-                                             text=fact[:1000], language=s["language"],
-                                             source_turn_id=s["turn_id"], created_at=now, expires_at=None))
+        if facts:
+            # A05-D: consent check + write are atomic with respect to deletion. A turn that was in flight
+            # when the patient deleted their memories re-checks consent here, sees it revoked, writes nothing.
+            with self._memory_lock(s["patient_id"]):
+                if self.memory_allowed(s["patient_id"]):  # consent re-checked before embedding/write
+                    for fact in facts:
+                        self.memory.add(MemoryRecord(id=new_id("mem"), patient_id=s["patient_id"], kind="fact",
+                                                     text=fact[:1000], language=s["language"],
+                                                     source_turn_id=s["turn_id"], created_at=now,
+                                                     expires_at=None))
         if s["emotion"] != "unknown":
             self.sink.record(s["patient_id"], EmotionEvent(
                 id=new_id("emo"), label=s["emotion"], intensity=max(1, min(5, round(s["confidence"] * 5))),
                 source="conversation_inference", note=None, observed_at=now, created_at=now))
+
+    def _memory_lock(self, patient_id: str) -> threading.Lock:
+        with self._lock:
+            return self._memory_locks.setdefault(patient_id, threading.Lock())
+
+    def delete_memories(self, caller: CallerContext) -> MemoryDeletionResponse:
+        """A05-D patient-controlled deletion of the caller's OWN semantic memories.
+        Order: revoke memory consent (blocks new writes) -> delete -> verify zero remain.
+        Any failure raises STORAGE_UNAVAILABLE; success is reported only after verification.
+        Consent stays revoked even if deletion fails (fail closed)."""
+        patient_id = caller.patient_id  # from the verified token only
+        if not hasattr(self.consent, "update_consent"):
+            raise ApiError("STORAGE_UNAVAILABLE")
+        with self._memory_lock(patient_id):
+            try:
+                state = self.consent.update_consent(caller, ConsentUpdateRequest(scope=ConsentScope.memory,
+                                                                                 granted=False))
+                if state.granted:
+                    raise RuntimeError("memory consent still granted")
+                deleted = self.memory.delete_patient(patient_id)
+                remaining = self.memory.count_patient(patient_id)
+            except ApiError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - never report a deletion that did not happen
+                log.warning("memory deletion failed type=%s", type(exc).__name__)
+                raise ApiError("STORAGE_UNAVAILABLE") from None
+            if remaining != 0 or self.memory_allowed(patient_id):
+                log.warning("memory deletion verification failed")
+                raise ApiError("STORAGE_UNAVAILABLE")
+        log.info("memory deletion completed count=%d", deleted)
+        return MemoryDeletionResponse(deleted_count=deleted, remaining_count=0, memory_consent_granted=False,
+                                      completed_at=utcnow())
 
     def reply(self, caller: CallerContext, request: ConversationRequest) -> ConversationResponse:
         with self._lock:

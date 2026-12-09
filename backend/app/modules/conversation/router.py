@@ -1,9 +1,11 @@
 """Conversation router (owner: Abi). Prefix /v1/conversation is frozen."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.core.auth.tokens import require_roles
 from app.core.config import get_settings
-from app.core.contracts.schemas import CallerContext, ConversationRequest, ConversationResponse, Role
+from app.core.contracts.schemas import (MEMORY_DELETE_CONFIRMATION, CallerContext, ConversationRequest,
+                                       ConversationResponse, MemoryDeletionResponse, Role)
+from app.core.errors import ApiError
 
 router = APIRouter(prefix="/v1/conversation", tags=["conversation"])
 
@@ -18,3 +20,13 @@ def status() -> dict:
 def reply(body: ConversationRequest, request: Request,
           caller: CallerContext = Depends(require_roles(Role.patient))) -> ConversationResponse:
     return request.app.state.conversation_service.reply(caller, body)
+
+
+@router.delete("/memory", response_model=MemoryDeletionResponse)
+def delete_memory(request: Request, confirm: str | None = Query(default=None),
+                  caller: CallerContext = Depends(require_roles(Role.patient))) -> MemoryDeletionResponse:
+    """A05-D: the patient deletes ALL of their own conversation memories and turns memory consent off.
+    Requires ?confirm=delete-my-memories exactly. Identity comes only from the bearer token."""
+    if confirm != MEMORY_DELETE_CONFIRMATION:
+        raise ApiError("VALIDATION_ERROR")
+    return request.app.state.conversation_service.delete_memories(caller)

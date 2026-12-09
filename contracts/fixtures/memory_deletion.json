@@ -1,0 +1,141 @@
+{
+  "fixture": "memory_deletion",
+  "synthetic": true,
+  "note": "Fictional data for mock development and contract tests. Not real patients. A05-D DELETE /v1/conversation/memory?confirm=delete-my-memories.",
+  "cases": [
+    {
+      "name": "patient_deletes_own_memories",
+      "endpoint": "DELETE /v1/conversation/memory",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {
+          "confirm": "delete-my-memories"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "MemoryDeletionResponse",
+        "body": {
+          "deleted_count": 3,
+          "remaining_count": 0,
+          "memory_consent_granted": false,
+          "completed_at": "2026-12-09T12:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "repeat_is_safe",
+      "endpoint": "DELETE /v1/conversation/memory",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {
+          "confirm": "delete-my-memories"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "MemoryDeletionResponse",
+        "body": {
+          "deleted_count": 0,
+          "remaining_count": 0,
+          "memory_consent_granted": false,
+          "completed_at": "2026-12-09T12:00:05Z"
+        }
+      }
+    },
+    {
+      "name": "missing_confirmation",
+      "endpoint": "DELETE /v1/conversation/memory",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {}
+      },
+      "response": {
+        "status": 400,
+        "schema": "Error",
+        "body": {
+          "code": "VALIDATION_ERROR",
+          "message": "Request body is invalid.",
+          "request_id": "req_demo0040"
+        }
+      }
+    },
+    {
+      "name": "caregiver_denied",
+      "endpoint": "DELETE /v1/conversation/memory",
+      "caller": {
+        "role": "caregiver",
+        "user_id": "usr_demo_cg01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {
+          "confirm": "delete-my-memories"
+        }
+      },
+      "response": {
+        "status": 403,
+        "schema": "Error",
+        "body": {
+          "code": "FORBIDDEN",
+          "message": "You do not have permission for this action.",
+          "request_id": "req_demo0041"
+        }
+      }
+    },
+    {
+      "name": "unauthenticated",
+      "endpoint": "DELETE /v1/conversation/memory",
+      "caller": null,
+      "request": {
+        "query": {
+          "confirm": "delete-my-memories"
+        }
+      },
+      "response": {
+        "status": 401,
+        "schema": "Error",
+        "body": {
+          "code": "UNAUTHENTICATED",
+          "message": "Authentication required.",
+          "request_id": "req_demo0042"
+        }
+      }
+    },
+    {
+      "name": "storage_failure",
+      "endpoint": "DELETE /v1/conversation/memory",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "query": {
+          "confirm": "delete-my-memories"
+        }
+      },
+      "response": {
+        "status": 503,
+        "schema": "Error",
+        "body": {
+          "code": "STORAGE_UNAVAILABLE",
+          "message": "Stored data could not be changed. Nothing was reported as done; please try again.",
+          "request_id": "req_demo0043"
+        }
+      }
+    }
+  ]
+}

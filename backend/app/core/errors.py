@@ -21,11 +21,12 @@ MESSAGES = {
     "UNSUPPORTED_MEDIA_TYPE": "Audio format is not supported.",
     "RATE_LIMITED": "Please wait a moment and try again.",
     "PROVIDER_UNAVAILABLE": "The service is temporarily unavailable.",
+    "STORAGE_UNAVAILABLE": "Stored data could not be changed. Nothing was reported as done; please try again.",
     "INTERNAL_ERROR": "Something went wrong.",
 }
 STATUS = {"VALIDATION_ERROR": 400, "UNAUTHENTICATED": 401, "FORBIDDEN": 403, "CONSENT_REQUIRED": 403,
           "NOT_FOUND": 404, "INVALID_STATE": 409, "PAYLOAD_TOO_LARGE": 413,
-          "UNSUPPORTED_MEDIA_TYPE": 415, "RATE_LIMITED": 429, "PROVIDER_UNAVAILABLE": 503,
+          "UNSUPPORTED_MEDIA_TYPE": 415, "RATE_LIMITED": 429, "PROVIDER_UNAVAILABLE": 503, "STORAGE_UNAVAILABLE": 503,
           "INTERNAL_ERROR": 500}
 
 

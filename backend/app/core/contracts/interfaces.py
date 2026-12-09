@@ -11,6 +11,8 @@ from typing import Protocol
 from app.core.contracts.schemas import (
     CallerContext,
     ConsentScope,
+    ConsentState,
+    ConsentUpdateRequest,
     ConversationRequest,
     ConversationResponse,
     EmotionEvent,
@@ -38,12 +40,19 @@ class MemoryStore(Protocol):
     """core/storage. Every call is scoped by patient_id from CallerContext."""
     def add(self, record: MemoryRecord) -> None: ...
     def search(self, patient_id: str, query: str, k: int = 5) -> list[MemoryRecord]: ...
-    def delete_patient(self, patient_id: str) -> int: ...
+    def delete_patient(self, patient_id: str) -> int: ...  # raises on failure (A05-D)
+    def count_patient(self, patient_id: str) -> int: ...
 
 
 class ConsentReader(Protocol):
     """Implemented by support; read by anyone needing a sharing decision."""
     def is_granted(self, patient_id: str, scope: ConsentScope) -> bool: ...
+
+
+class ConsentUpdater(Protocol):
+    """Implemented by support (existing PUT /v1/support/consent logic); used by conversation to
+    revoke its own memory consent during patient-requested memory deletion (A05-D)."""
+    def update_consent(self, caller: CallerContext, req: ConsentUpdateRequest) -> ConsentState: ...
 
 
 class EmotionEventSink(Protocol):

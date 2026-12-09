@@ -103,6 +103,7 @@ class ErrorCode(str, Enum):
     UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE"
     RATE_LIMITED = "RATE_LIMITED"
     PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
+    STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE"
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -215,6 +216,17 @@ class ConsentListResponse(Contract):
 class ConsentUpdateRequest(Contract):
     scope: ConsentScope
     granted: bool
+
+
+MEMORY_DELETE_CONFIRMATION = "delete-my-memories"
+
+
+class MemoryDeletionResponse(Contract):
+    """DELETE /v1/conversation/memory (A05-D). Returned only after deletion is verified."""
+    deleted_count: int = Field(ge=0)
+    remaining_count: Literal[0]
+    memory_consent_granted: Literal[False]
+    completed_at: datetime
 
 
 class MemoryRecord(Contract):

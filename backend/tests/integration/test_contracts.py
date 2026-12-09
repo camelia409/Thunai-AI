@@ -20,6 +20,7 @@ REQUIRED_PATHS = {
     ("post", "/v1/voice/speak"), ("get", "/v1/support/mood"), ("post", "/v1/support/mood"),
     ("post", "/v1/support/legacy"), ("patch", "/v1/support/legacy/{legacy_id}"),
     ("delete", "/v1/support/legacy/{legacy_id}"),
+    ("delete", "/v1/conversation/memory"),
 }
 PYDANTIC = {"Error": S.ErrorResponse}
 METHODS = {"get", "post", "put", "patch", "delete"}
