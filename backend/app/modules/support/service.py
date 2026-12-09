@@ -1,9 +1,7 @@
 """Support service (owner: Rishi): mood, consent, legacy (prototype).
 
 Implements the shared ConsentReader and EmotionEventSink interfaces.
-Legacy RELEASE IS BLOCKED in F05: check-in and patient release-consent
-conditions are not implemented, so a trusted-contact confirmation is recorded
-but never releases. Nothing is ever sent anywhere.
+Legacy release changes local SQLite state and writes simulation events only.
 """
 from __future__ import annotations
 
@@ -19,7 +17,8 @@ from app.core.errors import ApiError
 from app.core.ids import new_id, utcnow
 from app.modules.support.repository import SupportRepository
 
-RELEASE_BLOCK_REASON = "Prototype: release blocked; check-in and release-consent conditions not implemented."
+LEGACY_TRIGGER = "trusted_contact_confirmation"
+RELEASE_BLOCK_REASON = "Simulation requires patient approval and a check-in after that approval."
 LEGACY_METADATA = "id, title, language, status, trusted_contact_id, audio_format, duration_ms, created_at, updated_at, sealed_at"
 
 
@@ -101,7 +100,7 @@ class SupportService:
     def _model(r) -> LegacyMessage:
         return LegacyMessage(id=r["id"], title=r["title"], language=r["language"], status=r["status"],
                              trusted_contact_id=r["trusted_contact_id"],
-                             release_condition="trusted_contact_confirmation", audio_format=r["audio_format"],
+                             release_condition=LEGACY_TRIGGER, audio_format=r["audio_format"],
                              duration_ms=r["duration_ms"], created_at=r["created_at"],
                              updated_at=r["updated_at"], sealed_at=r["sealed_at"])
 
@@ -158,6 +157,55 @@ class SupportService:
             self.repo.execute("update legacy_messages set status='deleted', audio=NULL, title='[deleted]', "
                               "trusted_contact_id=NULL, sealed_at=NULL, updated_at=? where id=? and patient_id=?",
                               (_iso(utcnow()), legacy_id, caller.patient_id))
+            self.repo.execute("delete from legacy_simulation_decisions where legacy_id=? and patient_id=?",
+                              (legacy_id, caller.patient_id))
+
+    def _sealed_simulation_message(self, caller: CallerContext, legacy_id: str):
+        if caller.role != Role.patient:
+            raise ApiError("FORBIDDEN")
+        message = self._row(caller, legacy_id)
+        if message["status"] != "sealed" or not message["trusted_contact_id"]:
+            raise ApiError("INVALID_STATE")
+        return message
+
+    @staticmethod
+    def _simulation_scope(caller: CallerContext, message) -> tuple[str, str, str, str]:
+        return caller.patient_id, message["id"], message["trusted_contact_id"], LEGACY_TRIGGER
+
+    def _simulation_approval(self, scope: tuple[str, str, str, str]) -> int | None:
+        decisions = self.repo.query(
+            "select sequence, action from legacy_simulation_decisions "
+            "where patient_id=? and legacy_id=? and trusted_contact_id=? and trigger=? "
+            "and action in ('approve', 'revoke') order by sequence desc limit 1",
+            scope,
+        )
+        if decisions and decisions[0]["action"] == "approve":
+            return decisions[0]["sequence"]
+        return None
+
+    def _record_simulation_decision(self, scope: tuple[str, str, str, str], caller: CallerContext,
+                                    action: str) -> None:
+        self.repo.execute(
+            "insert into legacy_simulation_decisions "
+            "(patient_id, legacy_id, trusted_contact_id, trigger, action, actor_user_id, occurred_at) "
+            "values (?,?,?,?,?,?,?)",
+            (*scope, action, caller.user_id, _iso(utcnow())),
+        )
+
+    def set_legacy_simulation_consent(self, caller: CallerContext, legacy_id: str, granted: bool) -> None:
+        with self.repo.transaction(write=True):
+            message = self._sealed_simulation_message(caller, legacy_id)
+            scope = self._simulation_scope(caller, message)
+            if (self._simulation_approval(scope) is not None) != granted:
+                self._record_simulation_decision(scope, caller, "approve" if granted else "revoke")
+
+    def record_legacy_simulation_check_in(self, caller: CallerContext, legacy_id: str) -> None:
+        with self.repo.transaction(write=True):
+            message = self._sealed_simulation_message(caller, legacy_id)
+            scope = self._simulation_scope(caller, message)
+            if self._simulation_approval(scope) is None:
+                raise ApiError("CONSENT_REQUIRED")
+            self._record_simulation_decision(scope, caller, "check_in")
 
     def _event(self, legacy_id, patient_id, actor, event_type, reason) -> DeliverySimulationEvent:
         ev = DeliverySimulationEvent(id=new_id("dse"), legacy_id=legacy_id, event_type=event_type,
@@ -171,14 +219,51 @@ class SupportService:
             "select event_type from delivery_simulation_events where legacy_id=? order by rowid", (legacy_id,))]
 
     def confirm_legacy(self, caller: CallerContext, legacy_id: str, req: LegacyConfirmRequest) -> LegacyConfirmResponse:
-        r = self._row(caller, legacy_id)  # scoped to the trusted contact's assigned patient
-        tct = r["trusted_contact_id"]
-        if not tct or TRUSTED_CONTACTS.get(tct, (None,))[0] != caller.user_id:
+        if caller.role != Role.trusted_contact:
             raise ApiError("FORBIDDEN")
-        if r["status"] != "sealed":
+        if not req.attestation or not req.simulation:
+            raise ApiError("VALIDATION_ERROR")
+        with self.repo.transaction(write=True):
+            message = self._row(caller, legacy_id)
+            if TRUSTED_CONTACTS.get(message["trusted_contact_id"]) != (caller.user_id, caller.patient_id):
+                raise ApiError("FORBIDDEN")
+            status = message["status"]
+            if status == "released_simulated":
+                previous = self.repo.query(
+                    "select id, legacy_id, event_type, simulated, reason, occurred_at "
+                    "from delivery_simulation_events where legacy_id=? and patient_id=? and actor_user_id=? "
+                    "and event_type in ('confirmation_received', 'release_simulated') order by rowid desc limit 2",
+                    (legacy_id, caller.patient_id, caller.user_id),
+                )
+                if [row["event_type"] for row in previous] == ["release_simulated", "confirmation_received"]:
+                    events = [DeliverySimulationEvent(**dict(row)) for row in reversed(previous)]
+                    return LegacyConfirmResponse(legacy_id=legacy_id, status=status, events=events)
+                raise ApiError("INVALID_STATE")
+            if status == "sealed":
+                return self._confirm_sealed_simulation(caller, message)
             self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked",
-                        f"Message is {r['status']}; release not allowed.")
-            raise ApiError("INVALID_STATE")
-        events = [self._event(legacy_id, caller.patient_id, caller.user_id, "confirmation_received", None),
-                  self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked", RELEASE_BLOCK_REASON)]
-        return LegacyConfirmResponse(legacy_id=legacy_id, status="sealed", events=events)
+                        f"Message is {status}; release not allowed.")
+        # Preserve the blocked audit event even though the API returns a conflict.
+        raise ApiError("INVALID_STATE")
+
+    def _confirm_sealed_simulation(self, caller: CallerContext, message) -> LegacyConfirmResponse:
+        legacy_id = message["id"]
+        scope = self._simulation_scope(caller, message)
+        approval = self._simulation_approval(scope)
+        checked_in = approval is not None and bool(self.repo.query(
+            "select 1 from legacy_simulation_decisions "
+            "where patient_id=? and legacy_id=? and trusted_contact_id=? and trigger=? "
+            "and action='check_in' and sequence>? limit 1",
+            (*scope, approval),
+        ))
+        confirmation = self._event(legacy_id, caller.patient_id, caller.user_id, "confirmation_received", None)
+        if not checked_in:
+            blocked = self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked", RELEASE_BLOCK_REASON)
+            return LegacyConfirmResponse(legacy_id=legacy_id, status="sealed", events=[confirmation, blocked])
+
+        self.repo.execute(
+            "update legacy_messages set status='released_simulated', updated_at=? where id=? and patient_id=?",
+            (_iso(utcnow()), legacy_id, caller.patient_id),
+        )
+        released = self._event(legacy_id, caller.patient_id, caller.user_id, "release_simulated", None)
+        return LegacyConfirmResponse(legacy_id=legacy_id, status="released_simulated", events=[confirmation, released])

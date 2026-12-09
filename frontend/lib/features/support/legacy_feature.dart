@@ -83,7 +83,9 @@ class _LegacyFeatureState extends State<LegacyFeature> {
       builder: (context) => AlertDialog(
         title: Text(delete ? 'Delete recording?' : 'Seal this message?'),
         content: Text(
-          delete ? 'This permanently deletes the recording.' : 'Sealing locks the draft. Its trigger is confirmation by your trusted contact. Delivery is blocked in this prototype.',
+          delete
+              ? 'This permanently deletes the recording.'
+              : 'Sealing locks the draft. A simulation requires your approval, your check-in, and confirmation by your trusted contact.',
         ),
         actions: [
           TextButton(
@@ -143,7 +145,7 @@ class _LegacyFeatureState extends State<LegacyFeature> {
             padding: const EdgeInsets.all(24),
             children: [
               const Text(
-                'Record a personal message and choose a trusted contact. Delivery is blocked in this prototype.',
+                'Record a personal message and choose a trusted contact. This prototype records delivery simulations only.',
               ),
               const SizedBox(height: 16),
               Align(

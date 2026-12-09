@@ -18,6 +18,13 @@ create table if not exists legacy_messages (id text primary key, patient_id text
 create table if not exists delivery_simulation_events (id text primary key, legacy_id text not null,
   patient_id text not null, event_type text not null, actor_user_id text not null, simulated integer not null,
   reason text, occurred_at text not null);
+create table if not exists legacy_simulation_decisions (
+  sequence integer primary key, legacy_id text not null, patient_id text not null, trusted_contact_id text not null,
+  trigger text not null check (trigger='trusted_contact_confirmation'),
+  action text not null check (action in ('approve', 'revoke', 'check_in')),
+  actor_user_id text not null, occurred_at text not null);
+create index if not exists legacy_simulation_decisions_message
+  on legacy_simulation_decisions (patient_id, legacy_id, sequence);
 """
 
 
