@@ -110,7 +110,9 @@ class SarvamSTT:
         code = {"ta": "ta-IN", "en": "en-IN", "mixed": "ta-IN"}.get(language_hint, "unknown")
         with _http(self._client) as client:
             r = client.post(SARVAM_STT_URL, headers={"api-subscription-key": self.api_key},
-                            data={"language_code": code}, files={"file": (filename, audio)},
+                            # codemix: English words stay in English letters inside Tamil speech
+                            data={"language_code": code, "mode": "codemix"},
+                            files={"file": (filename, audio)},
                             timeout=deadline.timeout())
             r.raise_for_status()
             j = r.json()

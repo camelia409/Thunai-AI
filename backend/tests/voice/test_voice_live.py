@@ -74,6 +74,12 @@ def test_sarvam_stt_is_primary(tmp_path):
     assert seen[0].headers["api-subscription-key"] == "s" and b"unknown" in seen[0].content
 
 
+def test_sarvam_keeps_english_words_in_english_letters(tmp_path):
+    client, seen = _client([(200, {"transcript": "நாளைக்கு scan இருக்கு"})])
+    SarvamSTT("s", client=client).transcribe(_audio(tmp_path), "auto")
+    assert b"codemix" in seen[0].content
+
+
 def test_stt_falls_back_to_groq(tmp_path):
     chain = FallbackSTT([SarvamSTT("s", client=_client([(500, {})])[0]),
                          GroqSTT("g", client=_client([_ok("hello", "english")])[0])])
