@@ -46,6 +46,12 @@ def test_self_harm_unchanged():
 
 
 def test_prompt_limits_care_team_referral_to_medical_questions():
+    # A05: referral guidance is intent-specific. Everyday/lonely turns forbid it; only treatment distress
+    # encourages talking to the care team (explicit medical questions are stopped by the input guard).
+    for intent in ("everyday", "loneliness"):
+        system, _ = compose("S", [{"content": "x", "context": {"intent": intent}}], L.ta)
+        assert "Do not mention doctors" in system and "care team who" not in system
     system, _ = compose("S", [{"content": "x", "context": {}}], L.ta)
-    assert "Only if the person asks a medical or treatment question" in system
-    assert "do not mention doctors or the medical team" in system
+    assert "Do not mention doctors" in system  # missing intent defaults to everyday
+    system, _ = compose("S", [{"content": "x", "context": {"intent": "treatment_distress"}}], L.en)
+    assert "care team" in system and "Do not tell them to stop, continue" in system

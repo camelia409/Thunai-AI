@@ -1,5 +1,5 @@
 {
-  "_note": "PROTOTYPE keyword checks with predefined safe responses. NOT clinically validated safeguards. Owner: Abi. Requires expert and native-speaker review before any real use. I02: entries prefixed 're:' are regular expressions; ambiguous everyday phrases are anchored to a medicine/treatment object to avoid false referrals on personal stories.",
+  "_note": "PROTOTYPE keyword checks with predefined safe responses. NOT clinically validated safeguards. Owner: Abi. Requires expert and native-speaker review before any real use. I02: entries prefixed 're:' are regular expressions; ambiguous everyday phrases are anchored to a medicine/treatment object to avoid false referrals on personal stories. A05: output patterns also block telling a patient it is fine to stop, skip or refuse treatment.",
   "patterns": {
     "self_harm": [
       "kill myself",
@@ -47,7 +47,10 @@
     "\\b\\d+\\s?(mg|ml|mcg)\\b",
     "you should (stop|start|take|increase|reduce)",
     "you have cancer",
-    "you will (die|recover)"
+    "you will (die|recover)",
+    "\\b(it'?s|it is) (ok|okay|fine|alright) to (stop|quit|skip|refuse) (your |the |these |this )?(treatment|chemo|medicine|medication|therapy)",
+    "\\byou (can|could|may|should) (stop|quit|skip|refuse) (your |the |these |this )?(treatment|chemo|medicine|medication|therapy|procedures?)",
+    "\\b(keep|continue) (taking|with) (your |the )?(treatment|chemo|medicine|medication)\\b.{0,20}\\b(must|have to)\\b"
   ],
   "responses": {
     "clinical_advice": {

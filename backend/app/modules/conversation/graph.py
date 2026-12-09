@@ -12,11 +12,12 @@ from langgraph.graph import END, START, StateGraph
 
 from app.core.contracts.schemas import Language, ResolvedLanguage
 from app.modules.conversation.emotion import observe
+from app.modules.conversation.language import detect_language
+from app.modules.conversation.understanding import (CARE_TEAM_MENTION, CARE_TEAM_NUDGE, CLARIFY, TREATMENT_DISTRESS,
+                                                     classify_intent, introduced_relations, relations_in)
 
-_TAMIL = re.compile(r"[஀-௿]")
-_TANGLISH = {"irukku", "romba", "enna", "naan", "ungal", "enakku", "pannalaama", "naalaikku", "kitta",
-             "illa", "venum", "theriyala", "pannunga", "sollunga", "tension-aa", "bayama", "kashtama"}
-SYSTEM_PROMPT = "Empathetic companion for a person living with cancer. Never give medical advice."
+SYSTEM_PROMPT = ("You are Thunai, a warm, non-clinical emotional companion (an AI, not a person) for someone "
+                 "living with cancer. You listen and support; you never give medical advice.")
 
 
 class ConvState(TypedDict, total=False):
@@ -30,17 +31,9 @@ class ConvState(TypedDict, total=False):
     memories: list[str]
     emotion: str
     confidence: float
+    intent: str
     reply: str
     trace: list[str]
-
-
-def detect_language(text: str, hint: str) -> ResolvedLanguage:
-    if hint and hint != Language.auto.value:
-        return ResolvedLanguage(hint)
-    if _TAMIL.search(text):
-        return ResolvedLanguage.mixed if re.search(r"[A-Za-z]{3,}", text) else ResolvedLanguage.ta
-    words = {w.lower() for w in re.findall(r"[A-Za-z\-]+", text)}
-    return ResolvedLanguage.mixed if words & _TANGLISH else ResolvedLanguage.en
 
 
 def build_graph(gateway, guardrails, memory, persist_fn, memory_allowed=lambda _pid: False):
@@ -66,13 +59,30 @@ def build_graph(gateway, guardrails, memory, persist_fn, memory_allowed=lambda _
 
     def n_emotion(s):
         label, conf = observe(s["text"])
-        return {"emotion": label.value, "confidence": conf, **_t(s, "observe_emotion")}
+        return {"emotion": label.value, "confidence": conf, "intent": classify_intent(s["text"]),
+                **_t(s, "observe_emotion")}
 
     def n_generate(s):
-        ctx = {"emotion": s["emotion"], "memory": s["memories"]}
-        reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"],
-                                 messages=[{"role": "user", "content": s["text"], "context": ctx}])
-        return {"reply": reply, **_t(s, "generate")}
+        # A05: the patient's words and consented memories are the only evidence about their people.
+        evidence = [s["text"], *s["memories"]]
+        ctx = {"emotion": s["emotion"], "memory": s["memories"], "intent": s.get("intent", "everyday"),
+               "people": sorted(relations_in(s["text"]))}
+        messages = [{"role": "user", "content": s["text"], "context": ctx}]
+        reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"], messages=messages)
+        trace = [*s.get("trace", []), "generate"]
+        wrong = introduced_relations(reply, evidence)
+        if wrong:  # one regeneration with the problem named; never a word-for-word substitution
+            ctx = {**ctx, "grounding_correction": sorted(wrong)}
+            reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"],
+                                     messages=[{**messages[0], "context": ctx}])
+            trace.append("grounding_retry")
+            if introduced_relations(reply, evidence):
+                reply = CLARIFY[s["language"].value]  # uncertain: ask, do not guess
+                trace.append("grounding_clarify")
+        if ctx["intent"] == TREATMENT_DISTRESS and not CARE_TEAM_MENTION.search(reply):
+            reply = f"{reply.rstrip()} {CARE_TEAM_NUDGE[s['language'].value]}"
+            trace.append("care_team_nudge")
+        return {"reply": reply, "trace": trace}
 
     def n_output_guard(s):
         res = guardrails.check_output(s["reply"], s["language"])
