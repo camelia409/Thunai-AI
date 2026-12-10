@@ -92,6 +92,22 @@ def test_silence_returns_empty_with_zero_confidence(tmp_path):
     assert out.transcript == "" and out.confidence == 0
 
 
+def test_groq_punctuation_only_is_silence(tmp_path):
+    out = GroqSTT("g", client=_client([_ok(" .", "english", -0.2)])[0]).transcribe(_audio(tmp_path), "auto")
+    assert out.transcript == "" and out.confidence == 0
+
+
+def test_groq_unreliable_read_is_silence_not_made_up_words(tmp_path):
+    out = GroqSTT("g", client=_client([_ok("Kjell Kronstrom", "english", -1.3)])[0]).transcribe(_audio(tmp_path), "auto")
+    assert out.transcript == "" and out.confidence == 0
+
+
+def test_groq_unreliable_foreign_read_is_not_forced_into_tamil(tmp_path):
+    client, seen = _client([_ok("noise words", "malay", -1.5)])
+    out = GroqSTT("g", client=client).transcribe(_audio(tmp_path), "auto")
+    assert out.transcript == "" and len(seen) == 1
+
+
 def test_silence_is_not_passed_to_the_backup_service(tmp_path):
     backup, seen = _client([_ok("made up words")])
     chain = FallbackSTT([SarvamSTT("s", client=_client([(200, {"transcript": ""})])[0]), GroqSTT("g", client=backup)])

@@ -138,6 +138,8 @@ class GroqSTT:
         avg = sum(s.get("avg_logprob", 0) for s in segs) / len(segs) if segs else -2.0
         no_speech = max((s.get("no_speech_prob", 0) for s in segs), default=1.0)
         text = clean(j.get("text"))
+        if not re.search(r"\w", text):  # only punctuation, e.g. "." on silence
+            text = ""
         return text, str(j.get("language", "")), bool(text) and avg > -1.0 and no_speech < 0.6, avg
 
     def transcribe(self, audio_path: str, language_hint: str, deadline: Deadline | None = None) -> TranscriptionResponse:
@@ -146,13 +148,15 @@ class GroqSTT:
         forced = language_hint if language_hint in ("ta", "en") else ""
         with _http(self._client) as client:
             text, lang, ok, avg = self._once(client, audio, filename, forced, deadline.timeout())
-            if not forced and lang.lower() not in ("tamil", "ta", "english", "en", ""):
-                # One re-read only: Whisper sometimes labels accented Tamil as Hindi etc.
+            if ok and not forced and lang.lower() not in ("tamil", "ta", "english", "en", ""):
+                # One re-read only, and only of a confident read: Whisper sometimes labels accented Tamil as
+                # Hindi etc. Forcing Tamil on noise makes it invent confident Tamil words.
                 text, lang, ok, avg = self._once(client, audio, filename, "ta", deadline.timeout())
-        confidence = min(1.0, max(0.0, math.exp(avg)))
         if not ok:
-            confidence = min(confidence, 0.3)  # unreliable: the UI should ask the patient to repeat
-        return _response(text, lang, language_hint, round(confidence, 2))
+            # Whisper makes up words from silence and noise, so an unreliable read is treated as silence:
+            # empty text, and the app says it could not hear anything.
+            return _response("", lang, language_hint, 0.0)
+        return _response(text, lang, language_hint, round(min(1.0, max(0.0, math.exp(avg))), 2))
 
 
 class FallbackSTT:
