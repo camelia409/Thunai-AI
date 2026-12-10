@@ -146,6 +146,15 @@ LANGUAGE_RULE = {
                              "(for example \"Enakku puriyudhu, romba kashtama irukkum\"). Do not switch to "
                              "Tamil script or to formal Tamil."),
 }
+# A06: spoken or Tamil-script Tanglish. The reply is read aloud by Tamil TTS, which reads Tamil script
+# well and English words in English letters well, but romanized Tamil badly.
+MIXED_TAMIL_SCRIPT_RULE = (
+    "The person speaks Tanglish (Tamil mixed with English words). Reply the same natural mixed way, the way "
+    "people actually talk: write the Tamil words in Tamil script and the English words in English letters "
+    "(for example \"உங்களுக்கு night-ல sleep வரலன்னா ரொம்ப tired-ஆ இருக்கும்\"). Use casual spoken Tamil, not "
+    "formal or literary Tamil, and keep the English words they used in English. Even if their message was "
+    "written in English letters, write every Tamil word in Tamil script, because the reply is read aloud."
+)
 STYLE_RULES = (
     "How to reply: 2-4 short sentences. First show you understood the feeling in their own words, then, only "
     "if useful, ask at most one gentle open question. Sound like a person, not a script: no disclaimers, no "
@@ -167,6 +176,11 @@ INTENT_RULE = {
                   "stay with it. Do not mention doctors or the medical team.",
     "distress": "They are upset or tearful: slow down, acknowledge the feeling warmly and simply. Do not rush to "
                 "fix it and do not mention doctors unless they asked about treatment.",
+    "self_criticism": ("They are being very hard on themselves (for example saying they hate themselves). This is "
+                       "serious distress but not automatically an emergency. Respond warmly and calmly; do not argue, "
+                       "lecture or list their good qualities. Gently ask whether they are having any thoughts of "
+                       "hurting themselves, and say that if they are, they should reach out to someone they trust "
+                       "or call 112. Keep it gentle and short; no alarm."),
     "treatment_distress": ("They are frightened or worn out by their treatment and may want to stop it. Respond "
                            "with empathy first: these feelings are understandable. Do not tell them to stop, "
                            "continue, skip or change any treatment, and do not judge. Gently encourage them to "
@@ -181,7 +195,10 @@ _THINK = re.compile(r"<think>.*?</think>", re.S | re.I)
 def compose(system: str, messages: list[dict], language: ResolvedLanguage) -> tuple[str, str]:
     """Build (system_prompt, user_text) for a live model from the graph's context."""
     ctx = messages[-1].get("context", {}) or {}
-    parts = [system, LANGUAGE_RULE[language], STYLE_RULES,
+    rule = LANGUAGE_RULE[language]
+    if language == ResolvedLanguage.mixed and ctx.get("script") == "tamil":
+        rule = MIXED_TAMIL_SCRIPT_RULE
+    parts = [system, rule, STYLE_RULES,
              INTENT_RULE.get(ctx.get("intent") or "everyday", INTENT_RULE["everyday"]), GROUNDING_RULES]
     if ctx.get("emotion") and ctx["emotion"] != "unknown":
         parts.append(f"The person seems to be feeling {ctx['emotion']} (an observation, not a diagnosis).")

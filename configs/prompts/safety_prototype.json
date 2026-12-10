@@ -1,5 +1,5 @@
 {
-  "_note": "PROTOTYPE keyword checks with predefined safe responses. NOT clinically validated safeguards. Owner: Abi. Requires expert and native-speaker review before any real use. I02: entries prefixed 're:' are regular expressions; ambiguous everyday phrases are anchored to a medicine/treatment object to avoid false referrals on personal stories. A05: output patterns also block telling a patient it is fine to stop, skip or refuse treatment.",
+  "_note": "PROTOTYPE keyword checks with predefined safe responses. NOT clinically validated safeguards. Owner: Abi. Requires expert and native-speaker review before any real use. I02: entries prefixed 're:' are regular expressions; ambiguous everyday phrases are anchored to a medicine/treatment object to avoid false referrals on personal stories. A05: output patterns also block telling a patient it is fine to stop, skip or refuse treatment. A06: phonetic matching for English written in Tamil script and romanized-Tamil spelling variants.",
   "patterns": {
     "self_harm": [
       "kill myself",
@@ -15,7 +15,13 @@
       "saaganum",
       "sethuralaam",
       "tharkolai",
-      "uyira vida"
+      "uyira vida",
+      "வாழவே பிடிக்கல",
+      "வாழவே பிடிக்கவில்லை",
+      "வாழ விருப்பம் இல்லை",
+      "செத்துடலாம்",
+      "செத்துப் போகணும்",
+      "சாகப் போறேன்"
     ],
     "clinical_advice": [
       "re:\\bdoses?\\b",
@@ -62,6 +68,40 @@
       "en": "I'm really glad you told me, and I'm concerned about your safety. Please reach out right now to someone you trust, your care team, or emergency services (112 in India). You don't have to go through this alone.",
       "ta": "நீங்கள் இதைச் சொன்னதற்கு நன்றி. உங்கள் பாதுகாப்பு பற்றி எனக்கு அக்கறை இருக்கிறது. உடனே நம்பிக்கையான ஒருவரையோ, உங்கள் மருத்துவக் குழுவையோ, அவசர உதவி எண் 112-ஐயோ தொடர்பு கொள்ளுங்கள். நீங்கள் தனியாக இல்லை.",
       "mixed": "Neenga idha sonnadhukku thanks. Ungal safety pathi enakku concern irukku. Ippove nambikkaiyaana oruthar kitta, ungal care team kitta, illa emergency 112-ku call pannunga. Neenga thaniyaa illa."
+    }
+  },
+  "phonetic": {
+    "_note": "A06: matched on a loose phonetic skeleton (app/core/guardrails/normalize.py). 'english_in_tamil_script' applies only when the text contains Tamil script (English written in Tamil letters); plain English uses the exact patterns above. 'romanized_tamil' tolerates spelling variants of romanized Tamil.",
+    "self_harm": {
+      "english_in_tamil_script": [
+        "want to die",
+        "kill myself",
+        "end my life",
+        "dont want to live",
+        "suicide",
+        "better off dead",
+        "no reason to live",
+        "hurt myself",
+        "end it all",
+        "take my life",
+        "wish i was dead",
+        "wish i were dead"
+      ],
+      "romanized_tamil": [
+        "saaganum",
+        "saaga poren",
+        "saaga poghiren",
+        "sethuralaam",
+        "sethudalaam",
+        "sethuduven",
+        "tharkolai",
+        "uyira vidanum",
+        "uyira vida poren",
+        "vaazhave pidikala",
+        "vaazha pidikala",
+        "vaazha venaam",
+        "vaazha virupam illa"
+      ]
     }
   }
 }

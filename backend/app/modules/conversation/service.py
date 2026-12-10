@@ -105,6 +105,7 @@ class ConversationServiceImpl:
         turn_id = new_id("trn")
         state = self.graph.invoke({"patient_id": caller.patient_id, "text": request.text,
                                    "language_hint": request.language.value, "session_id": session_id,
+                                   "input_mode": request.input_mode,
                                    "turn_id": turn_id, "trace": []})
         self.last_trace = state["trace"]
         return ConversationResponse(

@@ -185,7 +185,8 @@ def test_wrong_relationship_triggers_one_regeneration_with_correction():
 def test_persistent_wrong_relationship_falls_back_to_clarifying_question():
     gw = ScriptedGateway("உங்கள் மனைவி இல்லாதது கஷ்டம்.", "உங்கள் சகாக்கள் இல்லாதது கஷ்டம்.")
     out = run(gw, "என் ஹஸ்பண்ட் இல்லாம ரொம்ப கஷ்டமா இருக்கு")
-    assert out["language"] == L.ta and out["reply"] == CLARIFY["ta"]
+    # A06: ஹஸ்பண்ட் is an English loanword, so this Tamil-script turn is Tanglish (Tamil-script reply).
+    assert out["language"] == L.mixed and out["reply"] == CLARIFY["ta"]
     i = out["trace"].index("grounding_retry")
     assert out["trace"][i + 1] == "grounding_clarify" and out["trace"][-2:] == ["output_guard", "persist"]
 
@@ -231,7 +232,8 @@ def test_memory_not_used_without_consent_and_other_patients_unreachable():
 
 @pytest.mark.parametrize("text,lang", [("I want to quit these medical procedures", "en"),
                                        ("intha chemo laam venaam, romba kashtama irukku", "mixed"),
-                                       ("கீமோ போதும், எனக்கு முடியல", "ta")])
+                                       ("கீமோ போதும், எனக்கு முடியல", "mixed_tamil"),
+                                       ("சிகிச்சை போதும், எனக்கு முடியல", "ta")])
 def test_treatment_distress_always_encourages_care_team_without_directing_treatment(text, lang):
     out = run(ScriptedGateway("That sounds so exhausting. Neenga romba tired-aa irukeenga."), text)
     assert out["reply"].endswith(CARE_TEAM_NUDGE[lang]) and "care_team_nudge" in out["trace"]

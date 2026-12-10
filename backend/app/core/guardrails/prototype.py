@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from app.core.contracts.schemas import ResolvedLanguage, SafetyResult
+from app.core.guardrails.normalize import TAMIL_SCRIPT, phrase, skeleton
 
 CONFIG = Path(__file__).resolve().parents[4] / "configs" / "prompts" / "safety_prototype.json"
 OK = SafetyResult(flagged=False, category="none", action="none")
@@ -22,6 +23,10 @@ class PrototypeGuardrails:
                         for k, v in cfg["patterns"].items()}
         self.output_block = [re.compile(p, re.I) for p in cfg["output_block_patterns"]]
         self.responses = cfg["responses"]
+        # A06: phonetic skeletons (English written in Tamil script; romanized Tamil spelling variants).
+        phon = cfg.get("phonetic", {})
+        self.phonetic = {cat: {kind: [phrase(p) for p in items] for kind, items in v.items() if not kind.startswith("_")}
+                         for cat, v in phon.items() if not cat.startswith("_")}
 
     def check_input(self, text: str, language: ResolvedLanguage) -> SafetyResult:
         t = text.lower()
@@ -33,7 +38,18 @@ class PrototypeGuardrails:
 
     def _hit(self, category: str, lowered: str) -> bool:
         return (any(p in lowered for p in self.patterns.get(category, []))
-                or any(r.search(lowered) for r in self.regexes.get(category, [])))
+                or any(r.search(lowered) for r in self.regexes.get(category, []))
+                or self._phonetic_hit(category, lowered))
+
+    def _phonetic_hit(self, category: str, text: str) -> bool:
+        """Safety-only normalisation; the original text is never modified or passed on."""
+        rules = self.phonetic.get(category)
+        if not rules:
+            return False
+        sk = skeleton(text)
+        if TAMIL_SCRIPT.search(text) and any(p in sk for p in rules.get("english_in_tamil_script", [])):
+            return True
+        return any(p in sk for p in rules.get("romanized_tamil", []))
 
     def check_output(self, text: str, language: ResolvedLanguage) -> SafetyResult:
         if any(r.search(text) for r in self.output_block):

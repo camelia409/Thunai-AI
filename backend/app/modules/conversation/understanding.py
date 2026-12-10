@@ -12,8 +12,22 @@ from __future__ import annotations
 
 import re
 
+from app.core.guardrails.normalize import phrase, skeleton
+
 # ---------------------------------------------------------------- intent
 EVERYDAY, LONELINESS, DISTRESS, TREATMENT_DISTRESS = "everyday", "loneliness", "distress", "treatment_distress"
+# A06: self-criticism / self-hatred ("I hate myself"). Serious distress that deserves a gentle safety
+# check-in, but NOT an emergency by itself. Explicit self-harm intent is decided earlier by the input
+# guardrails (crisis_support) and never reaches this classifier.
+SELF_CRITICISM = "self_criticism"
+_SELF_CRITICISM_PHRASES = [phrase(p) for p in (
+    "hate myself", "i am worthless", "i am useless", "i am a burden", "i am a failure", "nobody needs me",
+    "no one needs me", "everyone would be better without me", "i am nothing",
+    "ennaiye pidikala", "ennaye pidikala", "ennai pidikala", "naan oru baaram", "naan oru sumai",
+    "naan waste", "naan useless", "yaarukkum naan thevai illa")]
+_SELF_CRITICISM_TAMIL = re.compile(
+    r"என்னை(யே)?\s+(எனக்கு\s+)?பிடிக்க(ல|வில்லை|வே\s*இல்லை)|நான்\s+ஒரு\s+(பாரம்|சுமை)|"
+    r"என்னால\s+யாருக்கும்\s+(பிரயோஜனம்|உபயோகம்)\s+இல்ல|நான்\s+(வேஸ்ட்|யூஸ்லெஸ்)")
 
 _TREATMENT = (r"(treatments?|chemo\w*|radiation|radiotherapy|surgery|operation|medical procedures?|procedures?|"
               r"hospital|scans?|injections?|medicines?|medication|tablets?|therapy|"
@@ -32,7 +46,15 @@ _DISTRESS = re.compile(r"(cry|crying|sad|grief|griev|depressed|hopeless|overwhel
                        r"அழுக|அழுகை|கஷ்ட|சோக|முடியல|தாங்க)", re.I)
 
 
+def is_self_criticism(text: str) -> bool:
+    """Safety-normalised check (English, romanized Tamil, Tamil script, English in Tamil script)."""
+    sk = skeleton(text)
+    return bool(_SELF_CRITICISM_TAMIL.search(text)) or any(p in sk for p in _SELF_CRITICISM_PHRASES)
+
+
 def classify_intent(text: str) -> str:
+    if is_self_criticism(text):
+        return SELF_CRITICISM
     if any(r.search(text) for r in _TREATMENT_DISTRESS):
         return TREATMENT_DISTRESS
     if _LONELY.search(text):
@@ -118,4 +140,34 @@ CARE_TEAM_NUDGE = {
     "en": "When you feel ready, it may help to tell your care team exactly how hard this feels; they can help.",
     "ta": "உங்களுக்கு தோணும்போது, இது எவ்வளவு கஷ்டமா இருக்குன்னு உங்க டாக்டர் கிட்ட சொல்லுங்க; அவங்க உதவ முடியும்.",
     "mixed": "Ungalukku thonum bodhu, idhu evvalavu kashtama irukku-nu unga doctor kitta sollunga; avanga help panna mudiyum.",
+    "mixed_tamil": "உங்களுக்கு தோணும்போது, இது எவ்வளவு கஷ்டமா இருக்குன்னு உங்க doctor கிட்ட சொல்லுங்க; அவங்க help பண்ண முடியும்.",
 }
+
+
+# A06: a self-critical turn always ends with a gentle, proportionate safety check-in (not a crisis script).
+SAFETY_CHECK_MENTION = re.compile(r"safe|hurt(ing)? yourself|harm|someone you trust|112|பாதுகாப்|காயப்படுத்|"
+                                  r"நம்பிக்கையான|nambikkaiyaana|safe-aa", re.I)
+SAFETY_CHECK_IN = {
+    "en": "Are you having any thoughts of hurting yourself? If you are, please reach out to someone you trust, "
+          "or call 112 right away.",
+    "ta": "உங்களை நீங்களே காயப்படுத்திக்கணும்னு எண்ணம் ஏதாவது வருதா? அப்படி இருந்தா, உடனே நம்பிக்கையான ஒருத்தர் "
+          "கிட்ட சொல்லுங்க, இல்லன்னா 112-க்கு கூப்பிடுங்க.",
+    "mixed": "Ungalai neengale hurt pannikkanum-nu ennam edhavadhu varudhaa? Appadi irundha, udane nambikkaiyaana "
+             "oruthar kitta sollunga, illa 112-ku call pannunga.",
+    "mixed_tamil": "உங்களை நீங்களே hurt பண்ணிக்கணும்னு எண்ணம் ஏதாவது வருதா? அப்படி இருந்தா, உடனே நம்பிக்கையான "
+                   "ஒருத்தர் கிட்ட சொல்லுங்க, இல்ல 112-க்கு call பண்ணுங்க.",
+}
+
+
+def reply_script(language: str, text: str, input_mode: str) -> str:
+    """A06: how a mixed (Tanglish) reply should be written.
+    "tamil": Tamil words in Tamil script, English words in English letters. Used for spoken input
+    (the reply is read aloud by Tamil TTS) and for Tamil-script input.
+    "latin": romanized Tanglish, mirroring typed romanized input."""
+    if language != "mixed":
+        return "tamil" if language == "ta" else "latin"
+    return "tamil" if input_mode == "voice" or re.search(r"[\u0B80-\u0BFF]", text) else "latin"
+
+
+def localized(table: dict, language: str, script: str) -> str:
+    return table["mixed_tamil"] if language == "mixed" and script == "tamil" else table[language]

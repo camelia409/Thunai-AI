@@ -54,6 +54,27 @@ how why when where who which so very much too just really feel feeling want need
 """.split())
 
 
+# A06: Tanglish is often written (and transcribed by speech-to-text) entirely in Tamil script, with English
+# words spelled in Tamil letters ("எனக்கு நைட்டு ஸ்லீப் வரல"). Native Tamil words never start with a
+# consonant cluster (ஸ்லீப், ப்ராப்ளம், ட்ரீட்மென்ட்) and rarely use ஃப (f), so those mark English
+# loanwords; a small lexicon covers common loanwords without either marker.
+_TAMIL_WORD = re.compile(r"[\u0B80-\u0BFF]+")
+_CLUSTER_START = re.compile(r"^[\u0B95-\u0BB9]\u0BCD")      # consonant + pulli at word start
+LOANWORDS_TAMIL_SCRIPT = ("நைட்", "ஸ்லீப்", "மிஸ்", "ஹஸ்பண்ட்", "டாக்டர்", "ஹாஸ்பிட்டல்", "ஸ்கேன்", "டென்ஷன்",
+                          "ஃபீல்", "டயர்ட்", "ஹேப்பி", "சாரி", "தேங்க்ஸ்", "ஓகே", "டைம்", "ஆபீஸ்", "கீமோ", "வொய்ஃப்",
+                          "ஹேட்", "செல்ஃப்", "மம்மி", "டாடி", "லவ்", "ரிப்போர்ட்", "டெஸ்ட்", "மெடிசின்", "டேப்லெட்",
+                          "பிரண்ட்", "ஃப்ரெண்ட்", "சூசைட்", "வாண்ட்", "டோண்ட்", "பேஷண்ட்", "நர்ஸ்", "ஸ்கூல்", "போன்",
+                          "டிவி", "மேட்ச்", "டிரீட்மென்ட்", "பெயின்", "வொர்க்", "லைஃப்")
+
+
+def tamil_script_loanwords(text: str) -> int:
+    count = 0
+    for w in _TAMIL_WORD.findall(text):
+        if _CLUSTER_START.match(w) or "ஃப" in w or w.startswith(LOANWORDS_TAMIL_SCRIPT):
+            count += 1
+    return count
+
+
 def tanglish_score(text: str) -> tuple[int, int, int]:
     """(lexicon hits, suffix-only hits, english function-word hits) for Latin text."""
     words = _WORD.findall(text.lower())
@@ -68,7 +89,9 @@ def detect_language(text: str, hint: str | None) -> ResolvedLanguage:
     if hint and hint != Language.auto.value:
         return ResolvedLanguage(hint)
     if _TAMIL.search(text):
-        return ResolvedLanguage.mixed if re.search(r"[A-Za-z]{3,}", text) else ResolvedLanguage.ta
+        if re.search(r"[A-Za-z]{3,}", text) or tamil_script_loanwords(text):
+            return ResolvedLanguage.mixed
+        return ResolvedLanguage.ta
     lex, suf, eng = tanglish_score(text)
     # Clear evidence: two romanized Tamil words, or one plus a Tamil verb ending,
     # and Tamil evidence not outweighed by English function words.
