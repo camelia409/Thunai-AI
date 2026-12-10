@@ -10,7 +10,7 @@ from app.core.auth.tokens import signing_secret
 from app.core.config import get_settings, load_env_file, support_db_path
 from app.core.guardrails.prototype import PrototypeGuardrails
 from app.core.llm.gateway import build_gateway
-from app.core.storage.chroma import build_memory_store
+from app.core.storage.chroma import build_memory_store, prewarm_async
 from app.modules.conversation.router import router as conversation_router
 from app.modules.conversation.service import ConversationServiceImpl
 from app.modules.support.repository import SupportRepository
@@ -34,8 +34,10 @@ def create_app() -> FastAPI:
                             settings)
     app.state.support_service = support
     app.state.voice_service = VoiceService(stt=build_stt(settings), tts=build_tts(settings))  # J02-v2 factories
+    memory_store = build_memory_store(settings)
+    app.state.memory_prewarm = prewarm_async(memory_store, settings.memory_prewarm)  # A07: non-blocking
     app.state.conversation_service = ConversationServiceImpl(
-        gateway=gateway, guardrails=PrototypeGuardrails(), memory=build_memory_store(settings),
+        gateway=gateway, guardrails=PrototypeGuardrails(), memory=memory_store,
         emotion_sink=support,  # EmotionEventSink implemented by support
         consent=support)  # ConsentReader: gates memory retrieval + persistence
 

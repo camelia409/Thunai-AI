@@ -35,6 +35,11 @@ class InMemoryMemoryStore:
         with self._lock:
             return len(self._by_patient.pop(patient_id, []))
 
+    def recent(self, patient_id: str, limit: int = 200) -> list[MemoryRecord]:
+        """A07: bounded, patient-scoped listing for lexical/entity matching."""
+        with self._lock:
+            return list(self._by_patient.get(patient_id, []))[-limit:]
+
     def count_patient(self, patient_id: str) -> int:
         with self._lock:
             return len(self._by_patient.get(patient_id, []))

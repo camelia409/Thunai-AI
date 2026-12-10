@@ -42,6 +42,7 @@ class MemoryStore(Protocol):
     def search(self, patient_id: str, query: str, k: int = 5) -> list[MemoryRecord]: ...
     def delete_patient(self, patient_id: str) -> int: ...  # raises on failure (A05-D)
     def count_patient(self, patient_id: str) -> int: ...
+    def recent(self, patient_id: str, limit: int = 200) -> list[MemoryRecord]: ...  # A07: bounded listing
 
 
 class ConsentReader(Protocol):

@@ -13,10 +13,11 @@ from langgraph.graph import END, START, StateGraph
 from app.core.contracts.schemas import Language, ResolvedLanguage
 from app.modules.conversation.emotion import observe
 from app.modules.conversation.language import detect_language
-from app.modules.conversation.understanding import (CARE_TEAM_MENTION, CARE_TEAM_NUDGE, CLARIFY, SAFETY_CHECK_IN,
-                                                     SAFETY_CHECK_MENTION, SELF_CRITICISM, TREATMENT_DISTRESS,
-                                                     classify_intent, introduced_relations, localized, relations_in,
-                                                     reply_script)
+from app.modules.conversation.retrieval import is_memory_question, retrieve
+from app.modules.conversation.understanding import (CARE_TEAM_MENTION, CARE_TEAM_NUDGE, CLARIFY, CORRECTION,
+                                                     GROUNDED_FALLBACK, SAFETY_CHECK_IN, SAFETY_CHECK_MENTION,
+                                                     SELF_CRITICISM, TREATMENT_DISTRESS, classify_intent,
+                                                     localized, relations_in, reply_script, unsupported_claims)
 
 SYSTEM_PROMPT = ("You are Thunai, a warm, non-clinical emotional companion (an AI, not a person) for someone "
                  "living with cancer. You listen and support; you never give medical advice.")
@@ -66,8 +67,8 @@ def build_graph(gateway, guardrails, memory, persist_fn, memory_allowed=lambda _
     def n_retrieve(s):  # patient-scoped by construction; consent-gated (fail closed)
         if not memory_allowed(s["patient_id"]):
             return {"memories": [], **_t(s, "memory_blocked_no_consent")}
-        recs = memory.search(s["patient_id"], s["text"], k=3)
-        return {"memories": [r.text for r in recs], **_t(s, "retrieve_memory")}
+        texts, labels = retrieve(memory, s["patient_id"], s["text"], k=3)  # A07: semantic + entity, bounded
+        return {"memories": texts, "trace": [*s.get("trace", []), "retrieve_memory", *labels]}
 
     def n_emotion(s):
         label, conf = observe(s["text"])
@@ -80,18 +81,24 @@ def build_graph(gateway, guardrails, memory, persist_fn, memory_allowed=lambda _
         lang = s["language"].value
         script = reply_script(lang, s["text"], s.get("input_mode", "text"))
         ctx = {"emotion": s["emotion"], "memory": s["memories"], "intent": s.get("intent", "everyday"),
-               "people": sorted(relations_in(s["text"])), "script": script}
+               "people": sorted(relations_in(s["text"])), "script": script,
+               "memory_question": is_memory_question(s["text"])}
         messages = [{"role": "user", "content": s["text"], "context": ctx}]
         reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"], messages=messages)
         trace = [*s.get("trace", []), "generate"]
-        wrong = introduced_relations(reply, evidence)
-        if wrong:  # one regeneration with the problem named; never a word-for-word substitution
-            ctx = {**ctx, "grounding_correction": sorted(wrong)}
+        problems = unsupported_claims(reply, evidence, lang)
+        if problems:  # A05/A07: at most ONE regeneration with the problems named; never word substitution
+            wrong = [p.split(":", 1)[1] for p in problems if p.startswith("relationship:")]
+            notes = [CORRECTION[p] for p in problems if p in CORRECTION]
+            ctx = {**ctx, "grounding_correction": wrong, "grounding_notes": notes}
             reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"],
                                      messages=[{**messages[0], "context": ctx}])
             trace.append("grounding_retry")
-            if introduced_relations(reply, evidence):
-                reply = localized({**CLARIFY, "mixed_tamil": CLARIFY["ta"]}, lang, script)  # ask, do not guess
+            still = unsupported_claims(reply, evidence, lang)
+            if still:  # bounded safe fallback: ask, do not guess
+                rel = any(p.startswith("relationship:") for p in still)
+                table = {**CLARIFY, "mixed_tamil": CLARIFY["ta"]} if rel else GROUNDED_FALLBACK
+                reply = localized(table, lang, script)
                 trace.append("grounding_clarify")
         if ctx["intent"] == TREATMENT_DISTRESS and not CARE_TEAM_MENTION.search(reply):
             reply = f"{reply.rstrip()} {localized(CARE_TEAM_NUDGE, lang, script)}"

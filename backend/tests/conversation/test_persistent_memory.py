@@ -46,6 +46,7 @@ def chroma_env(monkeypatch, tmp_path):
     FakeEmbedder.calls, FakeEmbedder.fail = 0, False
     monkeypatch.setattr(chroma_mod, "OllamaEmbedder", FakeEmbedder)
     monkeypatch.setenv("MEMORY_BACKEND", "chroma")
+    monkeypatch.setenv("MEMORY_PREWARM", "0")  # A07: no background embedding thread in tests
     monkeypatch.setenv("THUNAI_CHROMA_DIR", str(tmp_path / "chroma"))
     monkeypatch.setenv("THUNAI_SQLITE_PATH", str(tmp_path / "thunai.db"))  # consent must persist too
     monkeypatch.setenv("MEMORY_MAX_DISTANCE", "0.8")  # bag-of-words scale (nomic default: 0.33)
@@ -132,14 +133,20 @@ def test_storage_and_embedding_failures_never_fabricate(chroma_env, auth):
     with TestClient(app) as c:
         c.put(CONSENT, headers=a, json={"scope": "memory", "granted": True})
         _say(c, a, "My son Arun lives in Chennai.")
-        FakeEmbedder.fail = True  # embedding backend down: search -> [], add -> nothing
-        r = _say(c, a, "My son Arun lives in Chennai, remember?")
-        assert r["memory_used"] is False and "Arun lives" not in r["reply_text"]
+        FakeEmbedder.fail = True  # embedding backend down: semantic search -> [], add -> nothing
+        r = _say(c, a, "I went to the temple today.")  # not a memory question: semantic only -> nothing
+        assert r["memory_used"] is False
+        # A07: an explicit recall question can still use the entity path (no embedding needed). It returns
+        # the real stored fact, never an invented one.
+        r = _say(c, a, "Do you remember my son Arun")
+        assert r["memory_used"] is True and "My son Arun lives in Chennai." in r["reply_text"]
+        assert "entity_match" in app.state.conversation_service.last_trace
         FakeEmbedder.fail = False
 
         def broken(*_, **__):
             raise RuntimeError("chroma unavailable")
-        app.state.conversation_service.memory.col.query = broken  # database failure
+        col = app.state.conversation_service.memory.col
+        col.query = col.get = broken  # database failure: both semantic and entity paths fail closed
         r2 = _say(c, a, "Where does my son Arun live?")
     assert r2["memory_used"] is False and "Chennai" not in r2["reply_text"]
 

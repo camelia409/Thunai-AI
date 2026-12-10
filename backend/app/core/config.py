@@ -69,6 +69,8 @@ class Settings:
     chroma_dir: str = "data/chroma"
     ollama_base_url: str = "http://127.0.0.1:11434"
     embed_model: str = "nomic-embed-text"
+    memory_prewarm: bool = True          # A07: load the embedding model in the background (chroma only)
+    ollama_keep_alive: str = "30m"       # A07: keep the embedding model loaded between turns
     memory_max_distance: float = 0.33    # cosine distance cut-off (A04 calibration: related <=0.29, unrelated >=0.34)
     graph_memory_enabled: bool = False
 
@@ -148,5 +150,7 @@ def get_settings() -> Settings:
         ollama_base_url=_env("OLLAMA_BASE_URL", default="http://127.0.0.1:11434"),
         embed_model=_env("EMBED_MODEL", default="nomic-embed-text"),
         memory_max_distance=float(_env("MEMORY_MAX_DISTANCE", default="0.33")),
+        memory_prewarm=_bool(_env("MEMORY_PREWARM"), True),
+        ollama_keep_alive=_env("OLLAMA_KEEP_ALIVE", default="30m"),
         graph_memory_enabled=_bool(_env("GRAPH_MEMORY_ENABLED", "THUNAI_NEO4J_ENABLED"), False),
     )

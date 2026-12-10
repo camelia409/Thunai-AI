@@ -32,8 +32,9 @@ class OllamaEmbedder:
     """nomic-embed-text via Ollama /api/embed. Uses nomic's task prefixes."""
 
     def __init__(self, base_url: str = "http://127.0.0.1:11434", model: str = "nomic-embed-text",
-                 timeout_s: float = 10.0, transport: httpx.BaseTransport | None = None):
+                 timeout_s: float = 10.0, transport: httpx.BaseTransport | None = None, keep_alive: str = "30m"):
         self.base_url, self.model, self.transport = base_url.rstrip("/"), model, transport
+        self.keep_alive = keep_alive  # A07: avoids a 5-10 s model reload between turns
         self.timeout = httpx.Timeout(timeout_s, connect=3.0)
         self.name = f"ollama:{model}"
 
@@ -41,7 +42,8 @@ class OllamaEmbedder:
         prefix = "search_query: " if query else "search_document: "
         with httpx.Client(timeout=self.timeout, transport=self.transport) as client:  # always closed
             r = client.post(f"{self.base_url}/api/embed",
-                            json={"model": self.model, "input": [prefix + t for t in texts]})
+                            json={"model": self.model, "input": [prefix + t for t in texts],
+                                  "keep_alive": self.keep_alive})
             r.raise_for_status()
             vectors = r.json()["embeddings"]
         if len(vectors) != len(texts) or not all(vectors):
@@ -105,6 +107,22 @@ class ChromaMemoryStore:
             log.warning("memory delete failed type=%s", type(exc).__name__)
             raise
 
+    def recent(self, patient_id: str, limit: int = 200) -> list[MemoryRecord]:
+        """A07: bounded, patient-scoped listing (no embedding call) for lexical/entity matching.
+        Failure returns [] (no memory), like search."""
+        if not patient_id:
+            return []
+        try:
+            res = self.col.get(where={"patient_id": patient_id}, limit=limit, include=["documents", "metadatas"])
+        except Exception as exc:  # noqa: BLE001
+            log.warning("memory listing failed type=%s (no memories used)", type(exc).__name__)
+            return []
+        return [MemoryRecord(id=mid, patient_id=patient_id, kind=meta["kind"], text=doc, language=meta["language"],
+                             source_turn_id=meta.get("source_turn_id") or None,
+                             created_at=datetime.fromisoformat(meta["created_at"]), expires_at=None)
+                for mid, doc, meta in zip(res["ids"], res["documents"], res["metadatas"])
+                if meta.get("patient_id") == patient_id]
+
     def count_patient(self, patient_id: str) -> int:
         """Records stored for one patient; raises if the store cannot be read."""
         return len(self.col.get(where={"patient_id": patient_id}, include=[])["ids"])
@@ -121,5 +139,31 @@ def build_memory_store(settings):
     path = Path(settings.chroma_dir)
     path = path if path.is_absolute() else ROOT / path
     path.mkdir(parents=True, exist_ok=True)
-    return ChromaMemoryStore(str(path), OllamaEmbedder(settings.ollama_base_url, settings.embed_model),
+    return ChromaMemoryStore(str(path), OllamaEmbedder(settings.ollama_base_url, settings.embed_model,
+                                                       keep_alive=settings.ollama_keep_alive),
                              max_distance=settings.memory_max_distance)
+
+
+def prewarm_async(store, enabled: bool = True, timeout_s: float = 60.0):
+    """A07: load the embedding model in a background thread so the first patient turn does not pay the
+    5-10 s cold start. Never blocks startup; failures are logged only (turns then run without memory, as
+    before). No-op for the in-memory backend, so mock mode stays network-free. Returns the thread or None."""
+    embedder = getattr(store, "embedder", None)
+    if not enabled or embedder is None or not hasattr(embedder, "base_url"):
+        return None  # in-memory backend (mock mode) or a non-Ollama embedder: nothing to warm
+    import threading
+    import time
+
+    def run():
+        warm = OllamaEmbedder(embedder.base_url, embedder.model, timeout_s=timeout_s,
+                              transport=embedder.transport, keep_alive=embedder.keep_alive)
+        start = time.monotonic()
+        try:
+            warm.embed(["warm up"], query=True)
+            log.info("embedding model prewarmed in %.1fs", time.monotonic() - start)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("embedding prewarm failed type=%s (memory degrades safely)", type(exc).__name__)
+
+    t = threading.Thread(target=run, name="thunai-embed-prewarm", daemon=True)
+    t.start()
+    return t

@@ -67,11 +67,11 @@ def classify_intent(text: str) -> str:
 # --------------------------------------------------------- relationships
 # canonical -> surface forms. English entries match as whole words; others as substrings.
 RELATIONS: dict[str, tuple[str, ...]] = {
-    "husband": ("husband", "hubby", "purushan", "veetukaarar", "kanavar", "ஹஸ்பண்ட்", "கணவர்", "கணவன்", "புருஷன்",
-                "வீட்டுக்காரர்"),
+    "husband": ("husband", "hubby", "purushan", "veetukaarar", "kanavar", "ஹஸ்பண்ட", "கணவர", "கணவன", "புருஷன",
+                "வீட்டுக்காரர"),
     "wife": ("wife", "pondatti", "pondaatti", "manaivi", "ஒய்ஃப்", "ஒய்ப்", "மனைவி", "பொண்டாட்டி"),
-    "son": ("son", "sons", "magan", "maganum", "மகன்", "மகனு", "பையன்"),
-    "daughter": ("daughter", "daughters", "magal", "ponnu", "மகள்", "பொண்ணு"),
+    "son": ("son", "sons", "magan", "maganum", "magana", "maganai", "maganukku", "மகன", "பையன"),
+    "daughter": ("daughter", "daughters", "magal", "magala", "magalai", "magalukku", "ponnu", "மகள", "பொண்ணு"),
     "mother": ("mother", "mom", "mum", "amma", "அம்மா", "அம்மாவ", "தாய்"),
     "father": ("father", "dad", "appa", "அப்பா", "அப்பாவ", "தந்தை"),
     "brother": ("brother", "annan", "thambi", "அண்ணன்", "அண்ணா", "தம்பி"),
@@ -135,7 +135,9 @@ CLARIFY = {
 
 # Treatment distress must always include gentle encouragement to talk to the care team (A05).
 # Appended only when the model's reply has none; it never tells anyone to stop or continue treatment.
-CARE_TEAM_MENTION = re.compile(r"doctor|care team|medical team|nurse|oncolog|டாக்டர|மருத்துவ", re.I)
+# A07: an actual suggestion to talk to people (a bare "மருத்துவ" = "medical" in "medical treatment" is NOT one).
+CARE_TEAM_MENTION = re.compile(r"doctor|care team|medical team|nurse|oncolog|டாக்டர|மருத்துவர|மருத்துவக்\s*குழு|"
+                               r"மருத்துவ\s*குழு|நர்ஸ்", re.I)
 CARE_TEAM_NUDGE = {
     "en": "When you feel ready, it may help to tell your care team exactly how hard this feels; they can help.",
     "ta": "உங்களுக்கு தோணும்போது, இது எவ்வளவு கஷ்டமா இருக்குன்னு உங்க டாக்டர் கிட்ட சொல்லுங்க; அவங்க உதவ முடியும்.",
@@ -171,3 +173,67 @@ def reply_script(language: str, text: str, input_mode: str) -> str:
 
 def localized(table: dict, language: str, script: str) -> str:
     return table["mixed_tamil"] if language == "mixed" and script == "tamil" else table[language]
+
+
+# ------------------------------------------------------------------ A07 factual grounding
+_FEELING_EN = re.compile(
+    r"\b(she|he|they|your\s+(?:\w+\s+){0,2}?(?:daughter|son|husband|wife|mother|father|mom|dad|brother|sister|"
+    r"grandson|granddaughter|family|children|kids|friend))\b[^.?!]{0,25}?\b(loves?|cares?|misses?|adores?|"
+    r"is (?:worried|thinking|proud|missing)|must (?:be|feel|love|miss|care)|definitely|surely|"
+    r"(?:is|are) (?:busy|okay|fine|happy|upset|angry)|will (?:be back|come|call|visit|return|be fine))", re.I)
+_FEELING_TA = re.compile(r"நேசி|பாசம்|அன்பா\s*இருக்க|அன்பு\s*வச்சிருக்க|கவலைப்பட(?:றா|றாங்க|றான்|றார்)|"
+                         r"மிஸ்\s*பண்ண(?:றா|றாங்க|றான்|றார்)|loves? you|bisy|busy-?aa?\s*irukk")
+_SCAN = re.compile(r"\b(scans?|test|tests|check-?up|report|x-?ray|mri|ct|pet|blood test)\b|ஸ்கேன்|டெஸ்ட்|ரிப்போர்ட்|பரிசோதனை", re.I)
+_TREAT = re.compile(r"\b(treatments?|chemo\w*|radiation|radiotherapy|surgery|operation|therapy|infusion)\b|"
+                    r"சிகிச்சை|கீமோ|ஆபரேஷன்|ட்ரீட்மென்ட்|ட்ரீட்மெண்ட்", re.I)
+_DATE = re.compile(r"\b(tomorrow|yesterday|next (week|month)|last (week|month)|monday|tuesday|wednesday|thursday|"
+                   r"friday|saturday|sunday|january|february|march|april|june|july|august|september|october|"
+                   r"november|december|\d{1,2}(st|nd|rd|th)|\d{1,2}\s?(am|pm)|\d{1,2}:\d{2}|o'clock)\b|"
+                   r"நாளை|நேத்து|நேற்று|திங்கள்|செவ்வாய்|புதன்|வியாழன்|வெள்ளி|சனி|ஞாயிறு", re.I)
+_DIAGNOSIS = re.compile(r"\b(diagnos\w*|you have (?:a |an )?\w*\s?(?:cancer|tumou?r|infection|disease)|"
+                        r"stage [0-4iv]+|spread|metasta\w*|remission|relapse)\b", re.I)
+_INFORMAL_TA = re.compile(r"(?<![\u0B80-\u0BFF])(நீ|உனக்கு|உன்|உன்னை|உன்னோட|உனக்கா)(?![\u0B80-\u0BFF])|"
+                          r"\b(nee|unakku|unakkum|unnoda|unna|unnai|un)\b", re.I)
+_NEG = re.compile(r"\b(not|never|no longer|doesn'?t|don'?t|didn'?t|won'?t|hasn'?t|isn'?t|stopped)\b|"
+                  r"இல்ல|இல்லை|மாட்டா|வரல|பேசல|\b(illa|illai|maatta|varala|pesala)\b", re.I)
+
+
+def unsupported_claims(reply: str, evidence: list[str], language: str = "en") -> list[str]:
+    """Deterministic checks for claims the patient never made. Returns problem labels (empty = ok).
+    Heuristic and incomplete: it catches the reported failure patterns, not every hallucination."""
+    said = " ".join(evidence)
+    problems = [f"relationship:{r}" for r in sorted(introduced_relations(reply, evidence))]
+    if relations_in(said) and (_FEELING_EN.search(reply) or _FEELING_TA.search(reply)):
+        problems.append("feelings")  # never speak for another person's feelings or state
+    if _SCAN.search(said) and not _TREAT.search(said) and _TREAT.search(reply):
+        problems.append("scan_became_treatment")
+    if _TREAT.search(said) and not _SCAN.search(said) and _SCAN.search(reply):
+        problems.append("treatment_became_scan")
+    for m in _DATE.finditer(reply):
+        if m.group(0).lower() not in said.lower():
+            problems.append("date")
+            break
+    if _DIAGNOSIS.search(reply) and not _DIAGNOSIS.search(said):
+        problems.append("diagnosis")
+    if language in ("ta", "mixed") and _INFORMAL_TA.search(reply):
+        problems.append("informal_address")
+    return problems
+
+
+CORRECTION = {
+    "feelings": "Do not say what another person feels, thinks or is doing (for example that they love the "
+                "patient, miss them or are busy); you do not know. Respond to the patient's own feelings.",
+    "scan_became_treatment": "They mentioned a scan or test, not treatment. Do not mention treatment or chemo.",
+    "treatment_became_scan": "They mentioned treatment, not a scan. Do not mention scans or tests.",
+    "date": "Do not mention any day, date or time they did not mention.",
+    "diagnosis": "Do not mention any diagnosis, stage or medical outcome.",
+    "informal_address": "Address them respectfully with நீங்க / உங்க (neenga / unga), never நீ / உன் / உனக்கு.",
+}
+GROUNDED_FALLBACK = {
+    "en": "Thank you for telling me. I don't want to guess about things you haven't told me. "
+          "How are you feeling about it right now?",
+    "ta": "சொன்னதுக்கு நன்றி. நீங்க சொல்லாத விஷயங்களை நான் ஊகிக்க விரும்பல. இப்போ இதைப் பத்தி உங்களுக்கு எப்படி இருக்கு?",
+    "mixed": "Sonnadhukku nandri. Neenga sollaadha vishayangalai naan guess panna virumbala. "
+             "Ippo idha pathi ungalukku eppadi irukku?",
+    "mixed_tamil": "சொன்னதுக்கு நன்றி. நீங்க சொல்லாத விஷயங்களை நான் guess பண்ண விரும்பல. இப்போ இதைப் பத்தி உங்களுக்கு எப்படி இருக்கு?",
+}

@@ -37,6 +37,7 @@ def chroma_env(monkeypatch, tmp_path):
     FakeEmbedder.calls, FakeEmbedder.fail = 0, False
     monkeypatch.setattr(chroma_mod, "OllamaEmbedder", FakeEmbedder)
     monkeypatch.setenv("MEMORY_BACKEND", "chroma")
+    monkeypatch.setenv("MEMORY_PREWARM", "0")  # A07: no background embedding thread in tests
     monkeypatch.setenv("THUNAI_CHROMA_DIR", str(tmp_path / "chroma"))
     monkeypatch.setenv("THUNAI_SQLITE_PATH", str(tmp_path / "thunai.db"))  # consent must persist too
     monkeypatch.setenv("MEMORY_MAX_DISTANCE", "0.8")  # bag-of-words scale (nomic default: 0.33)
