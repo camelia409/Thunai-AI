@@ -4,6 +4,14 @@
 import 'dart:typed_data';
 import 'voice_controller.dart';
 
+/// A non-2xx answer. Carries the status only: never patient text or the token.
+class ApiStatusError implements Exception {
+  ApiStatusError(this.status);
+  final int status;
+  @override
+  String toString() => 'request failed with status $status';
+}
+
 abstract class ApiTransport {
   /// Both must send the bearer token and throw on any non-2xx status or timeout.
   Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body);
@@ -27,12 +35,21 @@ class HttpVoiceApi implements VoiceApiPort, ConversationPort {
 
   @override
   Future<Reply> reply(String text, String language) async {
-    final j = await transport.postJson('/v1/conversation/reply', {
-      'text': text,
-      'language': language,
-      'input_mode': 'voice',
-      if (_session != null) 'session_id': _session,
-    });
+    Future<Map<String, dynamic>> send() => transport.postJson('/v1/conversation/reply', {
+          'text': text,
+          'language': language,
+          'input_mode': 'voice',
+          if (_session != null) 'session_id': _session,
+        });
+    Map<String, dynamic> j;
+    try {
+      j = await send();
+    } on ApiStatusError catch (e) {
+      // The server forgot our conversation (for example after a restart): start a new one, once.
+      if (e.status != 404 || _session == null) rethrow;
+      _session = null;
+      j = await send();
+    }
     _session = j['session_id'] as String;
     return Reply(j['reply_text'] as String, j['language'] as String);
   }

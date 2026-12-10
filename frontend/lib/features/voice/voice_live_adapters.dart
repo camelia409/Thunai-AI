@@ -23,7 +23,7 @@ class HttpTransport implements ApiTransport {
   http.Response _check(http.Response r) {
     // Status only: never put patient text or the token in an error.
     if (r.statusCode < 200 || r.statusCode >= 300) {
-      throw Exception('request failed with status ${r.statusCode}');
+      throw ApiStatusError(r.statusCode);
     }
     return r;
   }

@@ -40,4 +40,40 @@ void main() {
     expect(await api.speak('x' * 1500, 'en'), '/v1/voice/audio/aud_1');
     expect((fake.calls['/v1/voice/speak']!['text'] as String).length, 1000);
   });
+
+  test('a forgotten conversation starts a new one once instead of failing forever', () async {
+    final fake = _ForgetsSession();
+    final api = HttpVoiceApi(fake);
+    await api.reply('hello', 'en'); // first turn: gets ses_1
+    fake.forget = true; // the server restarted and lost ses_1
+    final r = await api.reply('again', 'en');
+    expect(r.text, 'I am here.');
+    expect(fake.bodies.last.containsKey('session_id'), isFalse);
+    expect(fake.bodies.length, 3); // first turn, the rejected try, the retry
+  });
+
+  test('other errors are not retried', () async {
+    final api = HttpVoiceApi(_ForgetsSession()..status = 500);
+    await expectLater(api.reply('hello', 'en'), throwsA(isA<ApiStatusError>()));
+  });
+}
+
+class _ForgetsSession implements ApiTransport {
+  final bodies = <Map<String, dynamic>>[];
+  bool forget = false;
+  int status = 404;
+  @override
+  Future<Map<String, dynamic>> postJson(String path, Map<String, dynamic> body) async {
+    bodies.add(body);
+    if (status != 404 || (forget && body.containsKey('session_id'))) throw ApiStatusError(status);
+    return {'session_id': 'ses_2', 'reply_text': 'I am here.', 'language': 'en'};
+  }
+
+  @override
+  Future<Uint8List> getBytes(String path) async => Uint8List(0);
+
+  @override
+  Future<Map<String, dynamic>> postAudio(
+          String path, Uint8List audio, String filename, Map<String, String> fields) async =>
+      {};
 }
