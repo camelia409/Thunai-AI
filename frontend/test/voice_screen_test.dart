@@ -76,6 +76,7 @@ void main() {
     expect(find.byKey(const Key('words')), findsOneWidget);
     expect(find.text("I feel scared about tomorrow's scan."), findsOneWidget);
     expect(find.text('Sample text (mock mode)'), findsOneWidget);
+    expect(find.textContaining('MOCK MODE'), findsOneWidget);
   });
 
   testWidgets('nothing is sent until confirmed, and the correction is what gets sent', (t) async {

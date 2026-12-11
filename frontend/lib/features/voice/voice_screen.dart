@@ -75,6 +75,15 @@ class _VoiceScreenState extends State<VoiceScreen> {
           final failed = c.stage == VoiceStage.error;
           return Scaffold(
             appBar: AppBar(title: const Text('Voice')),
+            bottomNavigationBar: c.isMock
+                ? Container(
+                    color: Colors.amber.shade200,
+                    padding: const EdgeInsets.all(10),
+                    child: const SafeArea(
+                        child: Text('MOCK MODE: sample text and sample replies, no real AI or voice',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontWeight: FontWeight.bold))))
+                : null,
             body: SafeArea(
               child: Center(
                 child: ConstrainedBox(

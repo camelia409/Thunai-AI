@@ -98,6 +98,8 @@ class VoiceController extends ChangeNotifier {
   final RecorderPort recorder;
   final VoiceApiPort api;
   final ConversationPort conversation;
+  /// True when no backend is connected: the screen must say so clearly.
+  bool get isMock => api is MockVoiceApi;
   Reply? reply;
   String? audioRef;
   final PlayerPort? player;
