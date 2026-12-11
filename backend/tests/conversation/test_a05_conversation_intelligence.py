@@ -235,7 +235,8 @@ def test_memory_not_used_without_consent_and_other_patients_unreachable():
                                        ("கீமோ போதும், எனக்கு முடியல", "mixed_tamil"),
                                        ("சிகிச்சை போதும், எனக்கு முடியல", "ta")])
 def test_treatment_distress_always_encourages_care_team_without_directing_treatment(text, lang):
-    out = run(ScriptedGateway("That sounds so exhausting. Neenga romba tired-aa irukeenga."), text)
+    draft = "That sounds so exhausting. Neenga romba tired-aa irukeenga."
+    out = run(ScriptedGateway(draft, draft), text)  # A08: romanized Tamil for Tamil TTS gets one quality retry
     assert out["reply"].endswith(CARE_TEAM_NUDGE[lang]) and "care_team_nudge" in out["trace"]
     assert not G.check_output(out["reply"], out["language"]).flagged
     out = run(ScriptedGateway("That is hard. Please share this with your care team."), text)

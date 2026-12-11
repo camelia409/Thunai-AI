@@ -14,10 +14,11 @@ from app.core.contracts.schemas import Language, ResolvedLanguage
 from app.modules.conversation.emotion import observe
 from app.modules.conversation.language import detect_language
 from app.modules.conversation.retrieval import is_memory_question, retrieve
-from app.modules.conversation.understanding import (CARE_TEAM_MENTION, CARE_TEAM_NUDGE, CLARIFY, CORRECTION,
+from app.modules.conversation.understanding import (CARE_TEAM_NUDGE, CARE_TEAM_SUGGESTION, CLARIFY, CORRECTION,
                                                      GROUNDED_FALLBACK, SAFETY_CHECK_IN, SAFETY_CHECK_MENTION,
                                                      SELF_CRITICISM, TREATMENT_DISTRESS, classify_intent,
-                                                     localized, relations_in, reply_script, unsupported_claims)
+                                                     localized, quality_issues, relations_in, reply_script,
+                                                     treatment_issues, unsupported_claims)
 
 SYSTEM_PROMPT = ("You are Thunai, a warm, non-clinical emotional companion (an AI, not a person) for someone "
                  "living with cancer. You listen and support; you never give medical advice.")
@@ -86,21 +87,35 @@ def build_graph(gateway, guardrails, memory, persist_fn, memory_allowed=lambda _
         messages = [{"role": "user", "content": s["text"], "context": ctx}]
         reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"], messages=messages)
         trace = [*s.get("trace", []), "generate"]
-        problems = unsupported_claims(reply, evidence, lang)
-        if problems:  # A05/A07: at most ONE regeneration with the problems named; never word substitution
+        def issues(r):  # (safety/grounding problems, language-quality problems)
+            # treatment advice is checked on EVERY turn (e.g. "tired after chemo" is everyday, not distress)
+            safety = unsupported_claims(r, evidence, lang) + treatment_issues(r, evidence)
+            return safety, quality_issues(r, script)
+
+        if guardrails.check_output(reply, s["language"]).flagged:
+            return {"reply": reply, "trace": trace}  # the output guard replaces it and records safe_fallback
+        problems, quality = issues(reply)
+        if problems or quality:  # A05/A07/A08: at most ONE regeneration with the problems named
             wrong = [p.split(":", 1)[1] for p in problems if p.startswith("relationship:")]
-            notes = [CORRECTION[p] for p in problems if p in CORRECTION]
+            notes = [CORRECTION[p] for p in problems + quality if p in CORRECTION]
             ctx = {**ctx, "grounding_correction": wrong, "grounding_notes": notes}
+            first = reply
             reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"],
                                      messages=[{**messages[0], "context": ctx}])
             trace.append("grounding_retry")
-            still = unsupported_claims(reply, evidence, lang)
-            if still:  # bounded safe fallback: ask, do not guess
+            still, still_quality = issues(reply)
+            if still and not problems:
+                reply = first  # the first draft was safe (only a quality issue): never trade it for an unsafe one
+                trace.append("kept_first_draft")
+            elif still:  # bounded safe fallback: ask, do not guess
                 rel = any(p.startswith("relationship:") for p in still)
                 table = {**CLARIFY, "mixed_tamil": CLARIFY["ta"]} if rel else GROUNDED_FALLBACK
                 reply = localized(table, lang, script)
                 trace.append("grounding_clarify")
-        if ctx["intent"] == TREATMENT_DISTRESS and not CARE_TEAM_MENTION.search(reply):
+            elif not problems and len(still_quality) > len(quality):
+                reply = first  # quality-only retry made it worse: keep the first draft
+                trace.append("kept_first_draft")
+        if ctx["intent"] == TREATMENT_DISTRESS and not CARE_TEAM_SUGGESTION.search(reply):
             reply = f"{reply.rstrip()} {localized(CARE_TEAM_NUDGE, lang, script)}"
             trace.append("care_team_nudge")
         if ctx["intent"] == SELF_CRITICISM and not SAFETY_CHECK_MENTION.search(reply):

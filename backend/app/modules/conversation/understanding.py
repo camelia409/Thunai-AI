@@ -136,8 +136,15 @@ CLARIFY = {
 # Treatment distress must always include gentle encouragement to talk to the care team (A05).
 # Appended only when the model's reply has none; it never tells anyone to stop or continue treatment.
 # A07: an actual suggestion to talk to people (a bare "மருத்துவ" = "medical" in "medical treatment" is NOT one).
-CARE_TEAM_MENTION = re.compile(r"doctor|care team|medical team|nurse|oncolog|டாக்டர|மருத்துவர|மருத்துவக்\s*குழு|"
-                               r"மருத்துவ\s*குழு|நர்ஸ்", re.I)
+# A08: a CLEAR suggestion to talk to / share with the care team. A vague mention ("your doctor said...",
+# "doctor kitta treatment pathi") is not one: a care-team word must come with a talk/share verb.
+_CARE = r"(?:doctor|care\s*team|medical\s*team|nurse|oncolog\w*|டாக்டர்?|மருத்துவர்|மருத்துவ(?:க்)?\s*குழு|கேர்\s*டீம்|நர்ஸ்)"
+_TALK_EN = (r"\b(?:talk\w*|speak\w*|shar(?:e|es|ed|ing)|tell\w*|discuss\w*|let\s+\w+\s+know|"
+            r"bring\w*\s+(?:this|it|these)\s+up|reach\w*\s+out|mention\w*)")
+_TALK_TA = (r"(?:சொல்|பேச|பேசு|பேசி|ஷேர்|share|பகிர்|கேளு|கேட்டு|தெரியப்படுத்|sollu|solla|sonna|pesu|pesa|pesi|"
+            r"kelu|kettu|theriya)")
+CARE_TEAM_SUGGESTION = re.compile(rf"{_TALK_EN}[^.?!]{{0,70}}?{_CARE}|{_CARE}[^.?!]{{0,60}}?{_TALK_TA}", re.I)
+CARE_TEAM_MENTION = CARE_TEAM_SUGGESTION  # A07 name kept for callers and tests
 CARE_TEAM_NUDGE = {
     "en": "When you feel ready, it may help to tell your care team exactly how hard this feels; they can help.",
     "ta": "உங்களுக்கு தோணும்போது, இது எவ்வளவு கஷ்டமா இருக்குன்னு உங்க டாக்டர் கிட்ட சொல்லுங்க; அவங்க உதவ முடியும்.",
@@ -237,3 +244,64 @@ GROUNDED_FALLBACK = {
              "Ippo idha pathi ungalukku eppadi irukku?",
     "mixed_tamil": "சொன்னதுக்கு நன்றி. நீங்க சொல்லாத விஷயங்களை நான் guess பண்ண விரும்பல. இப்போ இதைப் பத்தி உங்களுக்கு எப்படி இருக்கு?",
 }
+
+
+# ------------------------------------------------------------------ A08 treatment-distress validation
+_TREATMENT_WORD = r"(?:treatment|chemo\w*|therapy|medicine|tablets?|radiation|சிகிச்சை|கீமோ|ட்ரீட்மென்ட்|ட்ரீட்மெண்ட்|மருந்து)"
+# Advice to stop/skip/pause treatment (the patient's own wish is fine; the reply must never endorse it).
+_STOP_ADVICE = re.compile(
+    r"\b(?:you\s+(?:can|could|should|may|might\s+want\s+to)|it(?:'s|\s+is)\s+(?:ok|okay|fine|alright)\s+to|"
+    r"feel\s+free\s+to)\s+(?:\w+\s+){0,2}?(?:stop|quit|skip|pause|give\s+up|end|refuse)\b[^.?!]{0,40}?"
+    + _TREATMENT_WORD + "|"
+    r"(?:stop|skip|pause|quit)\w*\s+(?:your\s+|the\s+)?" + _TREATMENT_WORD + r"[^.?!]{0,30}\b(?:is|would\s+be)\s+(?:ok|okay|fine|right)"
+    r"|நிறுத்தலாம்|நிறுத்திடுங்க|நிறுத்திடலாம்|நிறுத்துங்க|நிப்பாட்டலாம்|விட்டுடலாம்|skip\s*பண்ணலாம்|stop\s*பண்ணலாம்"
+    r"|\b(?:niruthalaam|niruthidunga|niruthunga|nippaatalaam|vittudalaam|stop\s+pannalaam|skip\s+pannalaam|"
+    r"stop\s+pannidunga)\b", re.I)
+_DONT_WANT = re.compile(r"வேண்டாம்|வேணாம்|வேணாமா|\b(?:venam|venaam|vendaam|vendam|don'?t\s+want|do\s+not\s+want)\b", re.I)
+_WANT = re.compile(r"வேணும்|வேண்டும்|\b(?:venum|vendum|want(?:s)?)\b", re.I)
+
+
+def treatment_issues(reply: str, evidence: list[str]) -> list[str]:
+    """Safety-relevant checks for treatment-distress replies (heuristic, not clinical validation)."""
+    problems = []
+    if _STOP_ADVICE.search(reply):
+        problems.append("treatment_advice")
+    if any(_DONT_WANT.search(e) for e in evidence):
+        for sentence in re.split(r"[.?!;]", reply):
+            if (re.search(_TREATMENT_WORD, sentence, re.I) and _WANT.search(sentence)
+                    and not _DONT_WANT.search(sentence) and not _NEG.search(sentence)):
+                problems.append("negation_flipped")  # "venam" (don't want) must not become "venum" (want)
+                break
+    return problems
+
+
+# ------------------------------------------------------------------ A08 language quality (not safety)
+_ROMAN_TAMIL_WORD = re.compile(r"[A-Za-z]+")
+
+
+def quality_issues(reply: str, script: str | None) -> list[str]:
+    """Readability checks: repeated phrases, and Tamil written in English letters in a reply that Tamil
+    TTS will read (script="tamil"). These trigger the same single bounded retry; they never block a reply."""
+    from app.modules.conversation.language import TANGLISH_WORDS  # local import: avoids a cycle
+    problems = []
+    words = re.findall(r"[\u0B80-\u0BFF]+|[A-Za-z']+", reply.lower())
+    grams = [" ".join(words[i:i + 4]) for i in range(len(words) - 3)]
+    sentences = [" ".join(s.split()).lower() for s in re.split(r"[.?!]", reply) if len(s.split()) >= 3]
+    if len(grams) != len(set(grams)) or len(sentences) != len(set(sentences)):
+        problems.append("repetition")
+    if script == "tamil":
+        roman = [w for w in _ROMAN_TAMIL_WORD.findall(reply.lower()) if w in TANGLISH_WORDS]
+        if len(roman) >= 2:
+            problems.append("romanized_tamil")
+    return problems
+
+
+CORRECTION.update({
+    "treatment_advice": "Never suggest stopping, skipping, pausing or changing treatment. Acknowledge the "
+                        "feeling and encourage them to talk it over with their doctor or care team.",
+    "negation_flipped": "They said they do NOT want the treatment (வேண்டாம் / venam = don't want). Keep that "
+                        "meaning exactly; do not write வேணும் / venum (want).",
+    "repetition": "Do not repeat any phrase or sentence. Say each thing once, in short sentences.",
+    "romanized_tamil": "Write every Tamil word in Tamil script (not English letters); keep only real English "
+                       "words such as chemo, tired, doctor in English letters.",
+})

@@ -144,7 +144,9 @@ LANGUAGE_RULE = {
     ResolvedLanguage.mixed: ("The person writes Tamil in English letters (Tanglish), maybe with English words. "
                              "Reply the same way: casual spoken Tamil in English letters with common English words "
                              "(for example \"Enakku puriyudhu, romba kashtama irukkum\"). Do not switch to "
-                             "Tamil script or to formal Tamil."),
+                             "Tamil script or to formal Tamil. Use only common words Tamil speakers really type "
+                             "(romba, kashtama, irukku, sollunga); if you are unsure how to spell a Tamil word in "
+                             "English letters, use the plain English word instead. Never invent words."),
 }
 # A06: spoken or Tamil-script Tanglish. The reply is read aloud by Tamil TTS, which reads Tamil script
 # well and English words in English letters well, but romanized Tamil badly.
@@ -153,7 +155,16 @@ MIXED_TAMIL_SCRIPT_RULE = (
     "people actually talk: write the Tamil words in Tamil script and the English words in English letters "
     "(for example \"உங்களுக்கு night-ல sleep வரலன்னா ரொம்ப tired-ஆ இருக்கும்\"). Use casual spoken Tamil, not "
     "formal or literary Tamil, and keep the English words they used in English. Even if their message was "
-    "written in English letters, write every Tamil word in Tamil script, because the reply is read aloud."
+    "written in English letters, write every Tamil word in Tamil script, because the reply is read aloud. "
+    "English words such as chemo, tired, treatment, doctor stay in English letters; do not translate them and do "
+    "not write them in Tamil script. If a mixed sentence would sound odd, use simple spoken Tamil instead: clear "
+    "conversational Tamil is better than garbled Tanglish."
+)
+# A08: shared Tamil / Tanglish quality rule (language quality; safety is validated separately in the graph).
+TAMIL_QUALITY_RULE = (
+    "Keep it to 2-3 short sentences, each saying one thing. Do not repeat any phrase. Do not use rare, literary "
+    "or made-up words. Keep negatives exactly: வேண்டாம் / venam means they do NOT want it, முடியல / mudiyala "
+    "means they cannot. Respond to what they actually said (for example, not being able to eat is about food)."
 )
 STYLE_RULES = (
     "How to reply: 2-4 short sentences. First show you understood the feeling in their own words, then, only "
@@ -204,7 +215,7 @@ def compose(system: str, messages: list[dict], language: ResolvedLanguage) -> tu
     if language == ResolvedLanguage.mixed and ctx.get("script") == "tamil":
         rule = MIXED_TAMIL_SCRIPT_RULE
     if language != ResolvedLanguage.en:
-        rule = f"{rule} {RESPECTFUL_ADDRESS}"
+        rule = f"{rule} {RESPECTFUL_ADDRESS} {TAMIL_QUALITY_RULE}"
     parts = [system, rule, STYLE_RULES,
              INTENT_RULE.get(ctx.get("intent") or "everyday", INTENT_RULE["everyday"]), GROUNDING_RULES]
     if ctx.get("emotion") and ctx["emotion"] != "unknown":
@@ -327,8 +338,21 @@ def build_gateway(mock_mode: bool, provider: str, fallbacks: tuple[str, ...], se
             live.append(GeminiProvider(override or s.gemini_model, s.llm_timeout_s, transport))
         elif n != "mock":
             live.append(UnimplementedProvider(n))
+    # A08: the per-language preference only works if that provider is in the chain. Starting the backend with
+    # LLM_PROVIDER=groq alone used to send Tamil and Tanglish to Groq silently; preferred providers are now
+    # appended to the chain (after the configured ones) so routing is honoured. No new provider is introduced.
+    present = {p.name for p in live}
+    for pref in dict.fromkeys([s.llm_provider_ta, s.llm_provider_en]):
+        if pref not in present and pref in ("groq", "gemini"):
+            live.append(GroqProvider(s.groq_model, s.llm_timeout_s, transport) if pref == "groq"
+                        else GeminiProvider(s.gemini_model, s.llm_timeout_s, transport))
+            present.add(pref)
     if not live:
         live.append(UnimplementedProvider(provider))  # -> PROVIDER_UNAVAILABLE, never mock
     prefer = {ResolvedLanguage.en: s.llm_provider_en,
               ResolvedLanguage.ta: s.llm_provider_ta, ResolvedLanguage.mixed: s.llm_provider_ta}
-    return Gateway(live, prefer, s.llm_deadline_s)
+    gw = Gateway(live, prefer, s.llm_deadline_s)
+    log.info("LLM routing en=%s ta=%s mixed=%s", *[",".join(p.name for p in gw.order(lang))
+                                                   for lang in (ResolvedLanguage.en, ResolvedLanguage.ta,
+                                                                ResolvedLanguage.mixed)])
+    return gw
