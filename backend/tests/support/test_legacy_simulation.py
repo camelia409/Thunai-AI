@@ -5,9 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.auth.tokens import verify_token
+from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.main import create_app
 from app.modules.support import simulation_cli
+from app.modules.support.service import ENV_BLOCK_REASON
 from app.modules.voice.providers import tone_wav
 
 LEGACY = "/v1/support/legacy"
@@ -43,7 +45,21 @@ def event_types(response):
     return [event["event_type"] for event in response.json()["events"]]
 
 
-def test_requires_explicit_approval_and_check_in_before_simulating(client, auth, no_network):
+@pytest.fixture
+def demo_environment(monkeypatch, tmp_path):
+    def configure(environment="demo", mock=True):
+        monkeypatch.setenv("THUNAI_ENV", environment)
+        monkeypatch.setenv("MOCK_MODE", str(mock).lower())
+        monkeypatch.setenv("THUNAI_AUTH_SECRET", "synthetic-r05-environment-signing-key")
+        monkeypatch.setenv("THUNAI_SQLITE_PATH", str(tmp_path / "r05.sqlite3"))
+        get_settings.cache_clear()
+
+    configure()
+    yield configure
+    get_settings.cache_clear()
+
+
+def test_requires_explicit_approval_and_check_in_before_simulating(demo_environment, client, auth, no_network):
     legacy_id = sealed_message(client, auth)
     patient = caller(auth, "patient_a")
     support = client.app.state.support_service
@@ -65,7 +81,7 @@ def test_requires_explicit_approval_and_check_in_before_simulating(client, auth,
     assert support.events(legacy_id).count("release_simulated") == 1
 
 
-def test_consent_revocation_and_message_revocation_block_simulation(client, auth):
+def test_consent_revocation_and_message_revocation_block_simulation(demo_environment, client, auth):
     legacy_id = sealed_message(client, auth)
     patient = caller(auth, "patient_a")
     support = client.app.state.support_service
@@ -84,7 +100,7 @@ def test_consent_revocation_and_message_revocation_block_simulation(client, auth
     assert "release_simulated" not in support.events(legacy_id)
 
 
-def test_simulation_approval_and_check_in_are_patient_scoped(client, auth):
+def test_simulation_approval_and_check_in_are_patient_scoped(demo_environment, client, auth):
     legacy_id = sealed_message(client, auth)
     support = client.app.state.support_service
     for identity, code in (("caregiver_a", "FORBIDDEN"), ("trusted_a", "FORBIDDEN"), ("patient_b", "NOT_FOUND")):
@@ -99,7 +115,7 @@ def test_simulation_approval_and_check_in_are_patient_scoped(client, auth):
     assert event_types(confirm(client, auth, legacy_id))[-1] == "release_blocked"
 
 
-def test_parallel_confirmations_produce_one_simulation(client, auth):
+def test_parallel_confirmations_produce_one_simulation(demo_environment, client, auth):
     legacy_id = sealed_message(client, auth)
     patient = caller(auth, "patient_a")
     support = client.app.state.support_service
@@ -112,8 +128,7 @@ def test_parallel_confirmations_produce_one_simulation(client, auth):
     assert support.events(legacy_id) == ["confirmation_received", "release_simulated"]
 
 
-def test_demo_command_configures_simulation_on_shared_sqlite(monkeypatch, tmp_path, auth, no_network):
-    monkeypatch.setenv("THUNAI_SQLITE_PATH", str(tmp_path / "demo.sqlite3"))
+def test_demo_command_configures_simulation_on_shared_sqlite(monkeypatch, demo_environment, auth, no_network):
     app = create_app()
     with closing(app.state.support_service.repo.db), TestClient(app) as client:
         legacy_id = sealed_message(client, auth)
@@ -122,3 +137,99 @@ def test_demo_command_configures_simulation_on_shared_sqlite(monkeypatch, tmp_pa
         simulation_cli.main(["approve", legacy_id])
         simulation_cli.main(["check-in", legacy_id])
         assert event_types(confirm(client, auth, legacy_id)) == ["confirmation_received", "release_simulated"]
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+@pytest.mark.parametrize("mock", [True, False])
+def test_patient_simulation_decisions_require_demo(demo_environment, auth, no_network, environment, mock):
+    app = create_app()
+    with closing(app.state.support_service.repo.db), TestClient(app) as client:
+        fresh = sealed_message(client, auth)
+        approved = sealed_message(client, auth)
+        patient = caller(auth, "patient_a")
+        support = app.state.support_service
+        support.set_legacy_simulation_consent(patient, approved, True)
+
+        demo_environment(environment, mock)
+        with pytest.raises(ApiError, match="FORBIDDEN"):
+            support.set_legacy_simulation_consent(patient, fresh, True)
+        with pytest.raises(ApiError, match="FORBIDDEN"):
+            support.record_legacy_simulation_check_in(patient, approved)
+        with pytest.raises(ApiError, match="FORBIDDEN"):
+            support.set_legacy_simulation_consent(patient, approved, False)
+
+        demo_environment()
+        with pytest.raises(ApiError, match="CONSENT_REQUIRED"):
+            support.record_legacy_simulation_check_in(patient, fresh)
+        assert event_types(confirm(client, auth, approved))[-1] == "release_blocked"
+        # The denial of the revoke request left the existing consent intact.
+        support.record_legacy_simulation_check_in(patient, approved)
+        assert event_types(confirm(client, auth, approved))[-1] == "release_simulated"
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+@pytest.mark.parametrize("mock", [True, False])
+def test_stored_decisions_and_completed_replay_are_blocked_outside_demo(
+    demo_environment, auth, no_network, environment, mock,
+):
+    app = create_app()
+    with closing(app.state.support_service.repo.db), TestClient(app) as client:
+        sealed = sealed_message(client, auth)
+        released = sealed_message(client, auth)
+        patient = caller(auth, "patient_a")
+        support = app.state.support_service
+        for message in [sealed, released]:
+            support.set_legacy_simulation_consent(patient, message, True)
+            support.record_legacy_simulation_check_in(patient, message)
+        original = confirm(client, auth, released)
+        assert event_types(original) == ["confirmation_received", "release_simulated"]
+
+    # Reopen the same SQLite file under the blocked environment.
+    demo_environment(environment, mock)
+    app = create_app()
+    with closing(app.state.support_service.repo.db), TestClient(app) as client:
+        blocked = confirm(client, auth, sealed)
+        assert blocked.json()["status"] == "sealed"
+        assert event_types(blocked) == ["confirmation_received", "release_blocked"]
+        assert blocked.json()["events"][-1]["reason"] == ENV_BLOCK_REASON
+        replay = confirm(client, auth, released)
+        assert replay.status_code == 403
+        assert replay.json()["code"] == "FORBIDDEN"
+        assert app.state.support_service.events(released) == ["confirmation_received", "release_simulated"]
+
+        demo_environment()
+        assert confirm(client, auth, released).json() == original.json()
+
+
+@pytest.mark.parametrize("action", ["approve", "check-in", "revoke"])
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_cli_refuses_every_action_in_mock_staging_and_production(
+    demo_environment, monkeypatch, capsys, action, environment,
+):
+    demo_environment(environment)
+
+    def unexpected_prompt(_):
+        pytest.fail("The CLI must reject the environment before asking for a token")
+
+    monkeypatch.setattr(simulation_cli, "getpass", unexpected_prompt)
+    with pytest.raises(SystemExit) as rejected:
+        simulation_cli.main([action, "lgm_synthetic"])
+    assert rejected.value.code == 2
+    assert "local synthetic demo environments" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_cli_refuses_blocked_environment_after_demo_settings_are_cached(
+    demo_environment, monkeypatch, capsys, environment,
+):
+    assert get_settings().env == "demo"
+    monkeypatch.setenv("THUNAI_ENV", environment)
+
+    def unexpected_db_lookup():
+        pytest.fail("The CLI must reject the environment before looking up the database")
+
+    monkeypatch.setattr(simulation_cli, "support_db_path", unexpected_db_lookup)
+    with pytest.raises(SystemExit) as rejected:
+        simulation_cli.main(["approve", "lgm_synthetic"])
+    assert rejected.value.code == 2
+    assert "local synthetic demo environments" in capsys.readouterr().err

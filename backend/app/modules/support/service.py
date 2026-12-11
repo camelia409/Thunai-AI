@@ -163,7 +163,7 @@ class SupportService:
                               (legacy_id, caller.patient_id))
 
     def _sealed_simulation_message(self, caller: CallerContext, legacy_id: str):
-        if caller.role != Role.patient:
+        if caller.role != Role.patient or not release_simulation_allowed():
             raise ApiError("FORBIDDEN")
         message = self._row(caller, legacy_id)
         if message["status"] != "sealed" or not message["trusted_contact_id"]:
@@ -230,6 +230,10 @@ class SupportService:
             if TRUSTED_CONTACTS.get(message["trusted_contact_id"]) != (caller.user_id, caller.patient_id):
                 raise ApiError("FORBIDDEN")
             status = message["status"]
+            if status in ("sealed", "released_simulated") and not release_simulation_allowed():
+                if status == "released_simulated":
+                    raise ApiError("FORBIDDEN")
+                return self._record_blocked_confirmation(caller, legacy_id, ENV_BLOCK_REASON)
             if status == "released_simulated":
                 previous = self.repo.query(
                     "select id, legacy_id, event_type, simulated, reason, occurred_at "
@@ -248,6 +252,12 @@ class SupportService:
         # Preserve the blocked audit event even though the API returns a conflict.
         raise ApiError("INVALID_STATE")
 
+    def _record_blocked_confirmation(self, caller: CallerContext, legacy_id: str,
+                                     reason: str) -> LegacyConfirmResponse:
+        confirmation = self._event(legacy_id, caller.patient_id, caller.user_id, "confirmation_received", None)
+        blocked = self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked", reason)
+        return LegacyConfirmResponse(legacy_id=legacy_id, status="sealed", events=[confirmation, blocked])
+
     def _confirm_sealed_simulation(self, caller: CallerContext, message) -> LegacyConfirmResponse:
         legacy_id = message["id"]
         scope = self._simulation_scope(caller, message)
@@ -258,14 +268,10 @@ class SupportService:
             "and action='check_in' and sequence>? limit 1",
             (*scope, approval),
         ))
-        confirmation = self._event(legacy_id, caller.patient_id, caller.user_id, "confirmation_received", None)
-        if not release_simulation_allowed():  # I06: server-side, independent of mock mode and approvals
-            blocked = self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked", ENV_BLOCK_REASON)
-            return LegacyConfirmResponse(legacy_id=legacy_id, status="sealed", events=[confirmation, blocked])
         if not checked_in:
-            blocked = self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked", RELEASE_BLOCK_REASON)
-            return LegacyConfirmResponse(legacy_id=legacy_id, status="sealed", events=[confirmation, blocked])
+            return self._record_blocked_confirmation(caller, legacy_id, RELEASE_BLOCK_REASON)
 
+        confirmation = self._event(legacy_id, caller.patient_id, caller.user_id, "confirmation_received", None)
         self.repo.execute(
             "update legacy_messages set status='released_simulated', updated_at=? where id=? and patient_id=?",
             (_iso(utcnow()), legacy_id, caller.patient_id),

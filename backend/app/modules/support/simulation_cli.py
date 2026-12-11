@@ -22,8 +22,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("legacy_id", help="ID of your sealed legacy message")
     args = parser.parse_args(argv)
 
-    if load_env_file():
-        get_settings.cache_clear()
+    load_env_file()
+    get_settings.cache_clear()
     if get_settings().env not in DEMO_ENVS:
         parser.error("This command is for local synthetic demo environments.")
     path = support_db_path()
