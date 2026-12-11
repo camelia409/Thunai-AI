@@ -162,8 +162,10 @@ class SupportService:
             self.repo.execute("delete from legacy_simulation_decisions where legacy_id=? and patient_id=?",
                               (legacy_id, caller.patient_id))
 
-    def _sealed_simulation_message(self, caller: CallerContext, legacy_id: str):
-        if caller.role != Role.patient or not release_simulation_allowed():
+    def _sealed_simulation_message(self, caller: CallerContext, legacy_id: str, *, withdrawing: bool = False):
+        # I07: approving and checking in are demo-only. Withdrawing approval only REDUCES what can happen,
+        # so the patient may always do it, in every environment (it can never enable a release).
+        if caller.role != Role.patient or not (withdrawing or release_simulation_allowed()):
             raise ApiError("FORBIDDEN")
         message = self._row(caller, legacy_id)
         if message["status"] != "sealed" or not message["trusted_contact_id"]:
@@ -196,7 +198,7 @@ class SupportService:
 
     def set_legacy_simulation_consent(self, caller: CallerContext, legacy_id: str, granted: bool) -> None:
         with self.repo.transaction(write=True):
-            message = self._sealed_simulation_message(caller, legacy_id)
+            message = self._sealed_simulation_message(caller, legacy_id, withdrawing=not granted)
             scope = self._simulation_scope(caller, message)
             if (self._simulation_approval(scope) is not None) != granted:
                 self._record_simulation_decision(scope, caller, "approve" if granted else "revoke")

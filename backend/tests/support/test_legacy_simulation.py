@@ -155,16 +155,21 @@ def test_patient_simulation_decisions_require_demo(demo_environment, auth, no_ne
             support.set_legacy_simulation_consent(patient, fresh, True)
         with pytest.raises(ApiError, match="FORBIDDEN"):
             support.record_legacy_simulation_check_in(patient, approved)
-        with pytest.raises(ApiError, match="FORBIDDEN"):
-            support.set_legacy_simulation_consent(patient, approved, False)
+        # I07: withdrawing approval is always allowed (it can only reduce what may happen) and never releases.
+        support.set_legacy_simulation_consent(patient, approved, False)
+        assert event_types(confirm(client, auth, approved))[-1] == "release_blocked"
 
         demo_environment()
         with pytest.raises(ApiError, match="CONSENT_REQUIRED"):
             support.record_legacy_simulation_check_in(patient, fresh)
+        # The withdrawal made outside demo persists: no check-in, no release, until the patient approves again.
+        with pytest.raises(ApiError, match="CONSENT_REQUIRED"):
+            support.record_legacy_simulation_check_in(patient, approved)
         assert event_types(confirm(client, auth, approved))[-1] == "release_blocked"
-        # The denial of the revoke request left the existing consent intact.
+        support.set_legacy_simulation_consent(patient, approved, True)
         support.record_legacy_simulation_check_in(patient, approved)
         assert event_types(confirm(client, auth, approved))[-1] == "release_simulated"
+        assert "release_simulated" not in support.events(fresh)
 
 
 @pytest.mark.parametrize("environment", ["staging", "production"])
