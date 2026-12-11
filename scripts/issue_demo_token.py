@@ -11,6 +11,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from app.core.auth.demo_users import DEMO_USERS  # noqa: E402
 from app.core.auth.tokens import issue_token  # noqa: E402
+from app.core.config import load_env_file  # noqa: E402
+
+load_env_file()  # same THUNAI_AUTH_SECRET as the backend if .env sets one (values never printed)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("user", choices=sorted(DEMO_USERS))

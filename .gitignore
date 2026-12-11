@@ -60,3 +60,7 @@ dist/
 # Claude
 .claude/worktrees/
 .claude/settings.local.json
+
+# Android build artifacts (demo APKs never committed)
+*.apk
+*.aab
