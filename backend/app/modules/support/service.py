@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from app.core.auth.demo_users import TRUSTED_CONTACTS
+from app.core.auth.tokens import release_simulation_allowed
 from app.core.contracts.schemas import (
     MAX_LEGACY_MS, CallerContext, ConsentScope, ConsentState, ConsentUpdateRequest, DeliverySimulationEvent,
     EmotionEvent, LegacyConfirmRequest, LegacyConfirmResponse, LegacyMessage, LegacyUpdateRequest,
@@ -19,6 +20,7 @@ from app.modules.support.repository import SupportRepository
 
 LEGACY_TRIGGER = "trusted_contact_confirmation"
 RELEASE_BLOCK_REASON = "Simulation requires patient approval and a check-in after that approval."
+ENV_BLOCK_REASON = "Release simulation is disabled outside local demo environments."  # I06
 LEGACY_METADATA = "id, title, language, status, trusted_contact_id, audio_format, duration_ms, created_at, updated_at, sealed_at"
 
 
@@ -257,6 +259,9 @@ class SupportService:
             (*scope, approval),
         ))
         confirmation = self._event(legacy_id, caller.patient_id, caller.user_id, "confirmation_received", None)
+        if not release_simulation_allowed():  # I06: server-side, independent of mock mode and approvals
+            blocked = self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked", ENV_BLOCK_REASON)
+            return LegacyConfirmResponse(legacy_id=legacy_id, status="sealed", events=[confirmation, blocked])
         if not checked_in:
             blocked = self._event(legacy_id, caller.patient_id, caller.user_id, "release_blocked", RELEASE_BLOCK_REASON)
             return LegacyConfirmResponse(legacy_id=legacy_id, status="sealed", events=[confirmation, blocked])

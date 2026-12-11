@@ -79,10 +79,14 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 ? Container(
                     color: Colors.amber.shade200,
                     padding: const EdgeInsets.all(10),
-                    child: const SafeArea(
-                        child: Text('MOCK MODE: sample text and sample replies, no real AI or voice',
+                    child: SafeArea(
+                        child: Text(
+                            key: const Key('mock-banner'),
+                            c.backendMock
+                                ? 'MOCK MODE: connected backend is in mock mode, sample replies, no real AI or voice'
+                                : 'MOCK MODE: sample text and sample replies, no real AI or voice',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontWeight: FontWeight.bold))))
+                            style: const TextStyle(fontWeight: FontWeight.bold))))
                 : null,
             body: SafeArea(
               child: Center(

@@ -19,6 +19,15 @@ from app.core.errors import ApiError
 
 DEMO_INSECURE_SECRET = "thunai-demo-only-insecure-secret-do-not-use"
 DEMO_ENVS = {"development", "test", "demo"}
+
+
+def release_simulation_allowed() -> bool:
+    """I06 server-side guard: legacy release may be SIMULATED only in local synthetic demo environments.
+    Read at call time from THUNAI_ENV (allowlist; unknown names such as staging, production or a typo
+    are refused). Mock mode deliberately does NOT widen this: a staging or production server running
+    with MOCK_MODE=true must still never simulate a release, even with stored approvals."""
+    env = (os.getenv("THUNAI_ENV", "development").strip() or "development").lower()
+    return env in DEMO_ENVS
 ISSUER = "thunai-demo"
 _bearer = HTTPBearer(auto_error=False)
 

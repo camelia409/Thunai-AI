@@ -99,7 +99,16 @@ class VoiceController extends ChangeNotifier {
   final VoiceApiPort api;
   final ConversationPort conversation;
   /// True when no backend is connected: the screen must say so clearly.
-  bool get isMock => api is MockVoiceApi;
+  bool get isMock => api is MockVoiceApi || backendMock;
+
+  /// I06: a real backend is connected but reports mock mode (from /health or a mock transcript).
+  /// Latches on: once a mock backend is seen, the banner stays for the whole conversation.
+  bool backendMock = false;
+  void markBackendMock() {
+    if (backendMock) return;
+    backendMock = true;
+    notifyListeners();
+  }
   Reply? reply;
   String? audioRef;
   final PlayerPort? player;
@@ -149,6 +158,7 @@ class VoiceController extends ChangeNotifier {
     try {
       final audio = await recorder.stop();
       final result = await api.transcribe(audio, language);
+      if (result.mock && api is! MockVoiceApi) backendMock = true; // connected, but backend is in mock mode
       if (result.text.trim().isEmpty) throw SilenceDetected();
       transcript = result;
       _set(VoiceStage.review); // nothing is sent until the patient confirms
