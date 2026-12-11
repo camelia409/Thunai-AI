@@ -75,10 +75,14 @@ def test_demo_environments_may_simulate_after_approval_and_check_in(make_app, au
 @pytest.mark.parametrize("env,mock", BLOCKED)
 def test_staging_and_production_never_simulate_even_with_mock_mode_and_approvals(make_app, auth, no_network,
                                                                                   env, mock):
+    # Seed valid decisions in demo and reopen the same SQLite file in the target environment.
+    demo = make_app("demo", True)
+    with closing(demo.state.support_service.repo.db), TestClient(demo) as client:
+        legacy_id = _approved_sealed_message(client, auth)
+
     app = make_app(env, mock)
     assert get_settings().mock_mode is mock
     with closing(app.state.support_service.repo.db), TestClient(app) as client:
-        legacy_id = _approved_sealed_message(client, auth)
         for _ in range(2):  # repeated confirmations stay blocked
             body = _confirm(client, auth, legacy_id)
             assert body["status"] == "sealed"
