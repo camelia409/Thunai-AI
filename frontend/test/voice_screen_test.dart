@@ -111,37 +111,11 @@ void main() {
     expect(find.byKey(const Key('words')), findsOneWidget);
   });
 
-  testWidgets('typing works when the microphone is blocked', (t) async {
-    final talk = _SpyConversation();
-    await _pump(t, rec: MockRecorder(denied: true), talk: talk);
-    await t.tap(find.byIcon(Icons.mic));
-    await t.pumpAndSettle();
-    await t.enterText(find.byKey(const Key('typed')), 'எனக்கு பயமா இருக்கு');
-    await t.ensureVisible(find.byIcon(Icons.send));
-    await t.tap(find.byIcon(Icons.send));
-    await t.pumpAndSettle();
-    expect(talk.sent, ['எனக்கு பயமா இருக்கு']);
-    expect(find.byKey(const Key('reply')), findsOneWidget);
-  });
-
-  testWidgets('typed Tanglish is not labelled as English', (t) async {
-    final talk = _SpyConversation();
-    await _pump(t, talk: talk);
-    await t.enterText(find.byKey(const Key('typed')), 'enakku romba bayama irukku');
-    await t.ensureVisible(find.byIcon(Icons.send));
-    await t.tap(find.byIcon(Icons.send));
-    await t.pumpAndSettle();
-    expect(talk.languages, ['auto']);
-  });
-
-  testWidgets('an empty typed message is not sent', (t) async {
-    final talk = _SpyConversation();
-    await _pump(t, talk: talk);
-    await t.enterText(find.byKey(const Key('typed')), '   ');
-    await t.ensureVisible(find.byIcon(Icons.send));
-    await t.tap(find.byIcon(Icons.send));
-    await t.pumpAndSettle();
-    expect(talk.sent, isEmpty);
+  testWidgets('there is no language picker and no typing box', (t) async {
+    await _pump(t);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byKey(const Key('typed')), findsNothing);
+    expect(find.text('Or type here'), findsNothing);
   });
 
   for (final fail in [false, true]) {
@@ -184,15 +158,15 @@ void main() {
     expect(c.stage, VoiceStage.review);
   });
 
-  testWidgets('language choice reaches the transcript', (t) async {
-    await _pump(t);
-    await t.tap(find.text('தமிழ்'));
-    await t.pump();
+  testWidgets('the language is always detected by the backend, never chosen', (t) async {
+    final c = await _pump(t);
+    expect(c.language, 'auto');
     await t.tap(find.byIcon(Icons.mic));
     await t.pump();
     await t.tap(find.byIcon(Icons.stop));
     await t.pumpAndSettle();
-    expect(find.text('நாளைக்கு ஸ்கேன் இருக்கு, எனக்கு பயமா இருக்கு.'), findsOneWidget);
+    expect(c.language, 'auto');
+    expect(c.stage, VoiceStage.review);
   });
 
   testWidgets('denied microphone shows a clear message and a retry', (t) async {

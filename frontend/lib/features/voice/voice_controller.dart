@@ -118,12 +118,8 @@ class VoiceController extends ChangeNotifier {
   VoiceStage stage = VoiceStage.idle;
   VoiceError? error;
   Transcript? transcript;
-  String language = 'auto'; // auto | ta | en | mixed
-
-  void setLanguage(String value) {
-    language = value;
-    notifyListeners();
-  }
+  /// The patient never picks a language: the backend detects it (Tamil, English or Tanglish).
+  final String language = 'auto';
 
   void _set(VoiceStage s, {VoiceError? err}) {
     stage = s;
@@ -210,23 +206,6 @@ class VoiceController extends ChangeNotifier {
     try {
       await player?.stop();
     } catch (_) {}
-  }
-
-  /// Text fallback: the patient typed the words, so they go straight out.
-  Future<void> sendTyped(String text) async {
-    final words = text.trim();
-    if (words.isEmpty ||
-        stage == VoiceStage.recording ||
-        stage == VoiceStage.transcribing ||
-        stage == VoiceStage.replying) {
-      return;
-    }
-    // In Auto the backend detects the language: Latin letters can be English or Tanglish.
-    transcript = Transcript(words, language);
-    reply = null;
-    audioRef = null;
-    _set(VoiceStage.review);
-    await send(words);
   }
 
   /// Clear an error and go back to the start so the person can try again.

@@ -15,23 +15,13 @@ class VoiceScreen extends StatefulWidget {
 class _VoiceScreenState extends State<VoiceScreen> {
   VoiceController get c => widget.controller;
   final _words = TextEditingController();
-  final _typed = TextEditingController();
   Transcript? _shown;
-
-  void _submitTyped() {
-    if (_typed.text.trim().isEmpty) return;
-    c.sendTyped(_typed.text);
-    _typed.clear();
-  }
 
   @override
   void dispose() {
     _words.dispose();
-    _typed.dispose();
     super.dispose();
   }
-
-  static const langs = {'auto': 'Auto', 'ta': 'தமிழ்', 'en': 'English', 'mixed': 'Tanglish'};
 
   String _hint() {
     switch (c.stage) {
@@ -53,7 +43,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       case VoiceStage.error:
         switch (c.error) {
           case VoiceError.permissionDenied:
-            return 'The microphone is blocked. Please allow it in settings, or type your message below.';
+            return 'The microphone is blocked. Please allow it in settings, then tap the circle again.';
           case VoiceError.silence:
             return 'I could not hear anything. Please try again.';
           case VoiceError.network:
@@ -93,14 +83,6 @@ class _VoiceScreenState extends State<VoiceScreen> {
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(Space.lg),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Wrap(spacing: 8, children: [
-                        for (final e in langs.entries)
-                          ChoiceChip(
-                            label: Text(e.value),
-                            selected: c.language == e.key,
-                            onSelected: recording || busy ? null : (_) => c.setLanguage(e.key),
-                          ),
-                      ]),
                       const SizedBox(height: 32),
                       Semantics(
                         button: true,
@@ -173,27 +155,6 @@ class _VoiceScreenState extends State<VoiceScreen> {
                                   const Text('I could not play the voice. Please read the reply.'),
                               ],
                             ]),
-                          ),
-                        ),
-                      ],
-                      if (c.stage == VoiceStage.idle ||
-                          c.stage == VoiceStage.done ||
-                          c.stage == VoiceStage.error) ...[
-                        const SizedBox(height: 24),
-                        TextField(
-                          key: const Key('typed'),
-                          controller: _typed,
-                          minLines: 1,
-                          maxLines: 4,
-                          maxLength: 2000,
-                          onSubmitted: (_) => _submitTyped(),
-                          decoration: InputDecoration(
-                            labelText: 'Or type here',
-                            counterText: '',
-                            suffixIcon: IconButton(
-                                tooltip: 'Send typed message',
-                                icon: const Icon(Icons.send),
-                                onPressed: _submitTyped),
                           ),
                         ),
                       ],
