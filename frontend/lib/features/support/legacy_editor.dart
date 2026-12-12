@@ -188,7 +188,8 @@ class _LegacyEditorState extends State<LegacyEditor> {
       canPop: !_busy,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_editing ? 'Edit draft' : 'Record a legacy message'),
+          title: Text(_editing ? 'Edit draft' : 'New recording'),
+          titleTextStyle: Theme.of(context).textTheme.titleMedium,
         ),
         body: Center(
           child: ConstrainedBox(
@@ -196,8 +197,19 @@ class _LegacyEditorState extends State<LegacyEditor> {
             child: Form(
               key: _form,
               child: ListView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 children: [
+                  Text(
+                    _editing
+                        ? 'Update your draft'
+                        : 'Record a personal message',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Legacy messages are used for simulations only.'),
+                  const SizedBox(height: 18),
                   TextFormField(
                     controller: _title,
                     enabled: enabled,
@@ -214,6 +226,8 @@ class _LegacyEditorState extends State<LegacyEditor> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: _language,
+                      isExpanded: true,
+                      itemHeight: null,
                       decoration: const InputDecoration(
                         labelText: 'Language',
                         border: OutlineInputBorder(),
@@ -260,6 +274,9 @@ class _LegacyEditorState extends State<LegacyEditor> {
                       onPressed: _busy
                           ? null
                           : (_recording ? _stopRecording : _startRecording),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 52),
+                      ),
                       icon: Icon(_recording ? Icons.stop : Icons.mic_none),
                       label: Text(
                         _recording
@@ -306,6 +323,9 @@ class _LegacyEditorState extends State<LegacyEditor> {
                         enabled && (_editing || (_audio != null && _attested))
                         ? _save
                         : null,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 52),
+                    ),
                     child: Text(_editing ? 'Save changes' : 'Save draft'),
                   ),
                 ],

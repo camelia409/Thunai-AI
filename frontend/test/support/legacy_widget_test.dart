@@ -12,6 +12,51 @@ import 'package:thunai_ai/features/support/legacy_feature.dart';
 import 'package:thunai_ai/features/support/legacy_recorder.dart';
 
 void main() {
+  testWidgets('legacy list and editor reflow on small screens at 200%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 650);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = LegacyApi(
+      'patient-fixture',
+      client: MockClient((_) async => Response('{"items":[]}', 200)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: LegacyFeature(api: api),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Simulation only'), findsOneWidget);
+    final action = find.ancestor(
+      of: find.text('New recording'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+    await tester.scrollUntilVisible(
+      action.hitTestable(),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Start recording').hitTestable(),
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Start recording').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('backgrounding during mic startup stops and discards capture', (
     tester,
   ) async {

@@ -16,27 +16,42 @@ class MoodTrend extends StatelessWidget {
     final last = chronological.last.observedAt.toLocal();
     final date = MaterialLocalizations.of(context).formatMediumDate;
     final sameDay = DateUtils.isSameDay(first, last);
+    final latestKnown = observations
+        .where((item) => !item.isUnknown)
+        .firstOrNull;
+    final chartHeight = MediaQuery.textScalerOf(context).scale(16) * 6 + 68;
 
-    return Card(
+    return Card.outlined(
       margin: EdgeInsets.zero,
-      color: colors.surfaceContainerLow,
+      color: colors.surface,
       child: Padding(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Mood trend', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 6),
-            Text(
-              'Observation intensity · 1 to 5',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
+            Semantics(
+              header: true,
+              child: Text(
+                'Mood trend',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            const SizedBox(height: 20),
-            if (chronological.every((item) => item.isUnknown))
+            const SizedBox(height: 8),
+            if (latestKnown == null)
               const Text('No identified moods to plot.')
             else ...[
+              Text(
+                'Latest identified mood: ${latestKnown.displayLabel}, '
+                'intensity ${latestKnown.intensity} of 5.',
+                style: theme.textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'The 1–5 scale measures how strong each observation was.',
+              ),
+              const SizedBox(height: 20),
               Semantics(
                 image: true,
                 label:
@@ -44,14 +59,14 @@ class MoodTrend extends StatelessWidget {
                     'Individual values are listed in recent observations.',
                 child: ExcludeSemantics(
                   child: SizedBox(
-                    height: 164,
+                    height: chartHeight,
                     child: Row(
                       children: [
                         Column(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             for (final mark in ['5', '4', '3', '2', '1'])
-                              Text(mark, style: theme.textTheme.labelSmall),
+                              Text(mark, style: theme.textTheme.bodyMedium),
                           ],
                         ),
                         const SizedBox(width: 10),
@@ -62,7 +77,7 @@ class MoodTrend extends StatelessWidget {
                               chronological,
                               lineColor: colors.primary,
                               gridColor: colors.outlineVariant,
-                              dotBorder: colors.surfaceContainerLow,
+                              dotBorder: colors.surface,
                             ),
                           ),
                         ),
@@ -72,24 +87,31 @@ class MoodTrend extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: sameDay
-                    ? MainAxisAlignment.center
-                    : MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(date(first), style: theme.textTheme.labelSmall),
-                  if (!sameDay)
-                    Text(date(last), style: theme.textTheme.labelSmall),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  alignment: sameDay
+                      ? WrapAlignment.center
+                      : WrapAlignment.spaceBetween,
+                  children: [
+                    Text(date(first), style: theme.textTheme.bodyMedium),
+                    if (!sameDay)
+                      Text(date(last), style: theme.textTheme.bodyMedium),
+                  ],
+                ),
               ),
             ],
-            if (chronological.any((item) => item.isUnknown)) ...[
-              const SizedBox(height: 14),
-              const Text(
-                'Unknown mood observations are omitted from the chart. '
-                'These observations are nonclinical.',
+            const SizedBox(height: 12),
+            Text(
+              chronological.any((item) => item.isUnknown)
+                  ? 'Unknown moods are omitted. Observations are non-clinical.'
+                  : 'Observations are non-clinical.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
-            ],
+            ),
           ],
         ),
       ),
@@ -175,23 +197,57 @@ class MoodObservationTile extends StatelessWidget {
     final source = observation.selfReported
         ? 'Self-reported'
         : 'Conversation inference';
-    final qualifier = observation.isUnknown ? 'Nonclinical · ' : '';
-    final subtitle =
-        '$qualifier$source\n${locale.formatMediumDate(time)} · '
-        '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
-    return Card(
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card.outlined(
       margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        title: Text(observation.displayLabel),
-        subtitle: Text(subtitle),
-        isThreeLine: true,
-        trailing: observation.isUnknown
-            ? null
-            : Semantics(
-                label: 'Intensity ${observation.intensity} out of 5',
-                excludeSemantics: true,
-                child: Text('${observation.intensity} / 5'),
+      color: colors.surface,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  observation.displayLabel,
+                  style: theme.textTheme.titleMedium,
+                ),
+                if (!observation.isUnknown)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.secondaryContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        'Intensity ${observation.intensity} of 5',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.onSecondaryContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(source),
+            Text(
+              '${locale.formatMediumDate(time)} · '
+              '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(time))}',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
+            ),
+          ],
+        ),
       ),
     );
   }

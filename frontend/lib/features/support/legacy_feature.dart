@@ -81,7 +81,9 @@ class _LegacyFeatureState extends State<LegacyFeature> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(delete ? 'Delete recording?' : 'Seal this message?'),
+        titleTextStyle: Theme.of(context).textTheme.titleLarge,
         content: Text(
           delete
               ? 'This permanently deletes the recording.'
@@ -94,6 +96,15 @@ class _LegacyFeatureState extends State<LegacyFeature> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              backgroundColor: delete
+                  ? Theme.of(context).colorScheme.error
+                  : null,
+              foregroundColor: delete
+                  ? Theme.of(context).colorScheme.onError
+                  : null,
+            ),
             child: Text(delete ? 'Delete recording' : 'Seal message'),
           ),
         ],
@@ -127,9 +138,11 @@ class _LegacyFeatureState extends State<LegacyFeature> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Legacy messages'),
+        titleTextStyle: theme.textTheme.titleMedium,
         actions: [
           IconButton(
             tooltip: 'Refresh legacy messages',
@@ -138,41 +151,99 @@ class _LegacyFeatureState extends State<LegacyFeature> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              const Text(
-                'Record a personal message and choose a trusted contact. This prototype records delivery simulations only.',
-              ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FilledButton.icon(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 736),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              children: [
+                Card.outlined(
+                  margin: EdgeInsets.zero,
+                  color: colors.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          color: colors.onPrimaryContainer,
+                        ),
+                        const SizedBox(height: 8),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Simulation only',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colors.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Record a personal message and choose a trusted contact. '
+                          'Thunai never sends legacy recordings.',
+                          style: TextStyle(color: colors.onPrimaryContainer),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
                   onPressed: _busy || _error != null ? null : () => _edit(),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(48, 52),
+                  ),
                   icon: const Icon(Icons.mic_none),
                   label: const Text('New recording'),
                 ),
-              ),
-              const SizedBox(height: 16),
-              if (_busy) const LinearProgressIndicator(),
-              if (_error case final message?)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    message,
-                    style: TextStyle(color: theme.colorScheme.error),
+                const SizedBox(height: 20),
+                if (_busy)
+                  const LinearProgressIndicator(
+                    semanticsLabel: 'Loading messages',
                   ),
-                ),
-              if (!_busy && _error == null && _messages.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('No legacy messages yet.'),
-                ),
-              for (final message in _messages) _messageCard(context, message),
-            ],
+                if (_error case final message?) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(message, style: TextStyle(color: colors.error)),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: _busy ? null : _refresh,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      child: const Text('Try again'),
+                    ),
+                  ),
+                ],
+                if (!_busy && _error == null && _messages.isEmpty)
+                  Card.outlined(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'No legacy messages yet.',
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Choose New recording to save your first draft.',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                for (final message in _messages) _messageCard(context, message),
+              ],
+            ),
           ),
         ),
       ),
@@ -191,16 +262,40 @@ class _LegacyFeatureState extends State<LegacyFeature> {
     final seconds = (message.durationMs / 1000).ceil();
     final duration =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-    return Card(
+    final colors = theme.colorScheme;
+    return Card.outlined(
       margin: const EdgeInsets.only(bottom: 12),
+      color: colors.surface,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(message.title, style: theme.textTheme.titleLarge),
-            const SizedBox(height: 6),
-            Text('$status · $duration'),
+            Text(message.title, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: message.isDraft
+                    ? colors.secondaryContainer
+                    : colors.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                child: Text(
+                  '$status · $duration',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: message.isDraft
+                        ? colors.onSecondaryContainer
+                        : colors.onPrimaryContainer,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             Text(
               message.contact == null
                   ? 'No trusted contact selected'
@@ -208,18 +303,28 @@ class _LegacyFeatureState extends State<LegacyFeature> {
             ),
             if (message.isDraft && message.contact == null)
               const Text('Add a trusted contact to seal this draft.'),
+            if (message.status == 'sealed')
+              const Text('Sealed messages can only be used in a simulation.'),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
+              runSpacing: 4,
               children: [
                 if (message.isDraft) ...[
                   TextButton(
                     onPressed: _busy ? null : () => _edit(message),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     child: const Text('Edit draft'),
                   ),
-                  TextButton(
+                  OutlinedButton(
                     onPressed: _busy || message.contact == null
                         ? null
                         : () => _confirm(message, delete: false),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     child: const Text('Seal'),
                   ),
                 ],
@@ -227,10 +332,11 @@ class _LegacyFeatureState extends State<LegacyFeature> {
                   onPressed: _busy
                       ? null
                       : () => _confirm(message, delete: true),
-                  child: Text(
-                    'Delete',
-                    style: TextStyle(color: theme.colorScheme.error),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: colors.error,
                   ),
+                  child: const Text('Delete'),
                 ),
               ],
             ),

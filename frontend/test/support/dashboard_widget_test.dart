@@ -6,6 +6,81 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thunai_ai/features/support/support_feature.dart';
 
 void main() {
+  testWidgets(
+    'small patient layout keeps privacy and deletion usable at 200%',
+    (tester) async {
+      final server = _DashboardServer()..moodSharing = true;
+      await _openDashboard(
+        tester,
+        server,
+        role: 'patient',
+        size: const Size(320, 650),
+        textScale: 2,
+      );
+
+      final sharing = find.widgetWithText(
+        SwitchListTile,
+        'Share mood with caregiver',
+      );
+      final memory = find.widgetWithText(
+        SwitchListTile,
+        'Remember conversation details',
+      );
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(sharing, 100, scrollable: scrollable);
+      expect(find.text('Mood sharing is on.'), findsOneWidget);
+      await tester.scrollUntilVisible(memory, 100, scrollable: scrollable);
+      expect(find.text('Memory is off.'), findsOneWidget);
+      expect(tester.getSize(memory).width, tester.getSize(sharing).width);
+      expect(tester.getSize(memory).height, greaterThanOrEqualTo(48));
+
+      final deletion = find.ancestor(
+        of: find.text('Delete My Memories'),
+        matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
+      );
+      await tester.scrollUntilVisible(
+        deletion.hitTestable(),
+        100,
+        scrollable: scrollable,
+      );
+      expect(tester.getSize(deletion).height, greaterThanOrEqualTo(48));
+      await _openDeletion(tester);
+      expect(find.text('Delete memories').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('caregiver trend has a readable, bounded layout', (tester) async {
+    final server = _DashboardServer()..moodSharing = true;
+    await _openDashboard(tester, server, size: const Size(1440, 900));
+    final trend = find.ancestor(
+      of: find.text('Mood trend'),
+      matching: find.byType(Card),
+    );
+    expect(tester.getSize(trend).width, lessThanOrEqualTo(960));
+    expect(
+      find.text('Latest identified mood: Calm, intensity 2 of 5.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('The 1–5 scale measures how strong each observation was.'),
+      findsOneWidget,
+    );
+
+    await _openDashboard(
+      tester,
+      server,
+      size: const Size(320, 650),
+      textScale: 2,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Intensity 2 of 5').hitTestable(),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('patient confirms deletion before memory is turned off', (
     tester,
   ) async {
@@ -40,7 +115,9 @@ void main() {
     await _confirmDeletion(tester);
     expect(find.textContaining('Your memories were deleted'), findsNothing);
     expect(
-      find.text('Deletion couldn’t be confirmed. Please try again.'),
+      find.text(
+        'We couldn’t confirm deletion. Check your connection and try again.',
+      ),
       findsOneWidget,
     );
     expect(_memorySwitch(tester).value, isFalse);
@@ -227,14 +304,30 @@ Future<void> _openDashboard(
   WidgetTester tester,
   _DashboardServer server, {
   String role = 'caregiver',
+  Size size = const Size(1100, 1000),
+  double textScale = 1,
 }) async {
-  await tester.binding.setSurfaceSize(const Size(1100, 1000));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(const SizedBox.shrink());
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(home: SupportFeature(sendRequest: server.send)),
+    MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
+      ),
+      home: SupportFeature(sendRequest: server.send),
+    ),
   );
   final payload = base64Url.encode(utf8.encode(jsonEncode({'role': role})));
   await tester.enterText(find.byType(TextField), 'demo.$payload.signature');
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Open dashboard'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Open dashboard'));
   await tester.pumpAndSettle();
 }
@@ -262,7 +355,7 @@ void _expectMoodHidden() {
 }
 
 void _expectAccessOff() {
-  expect(find.text('Mood access is off'), findsOneWidget);
+  expect(find.text("The patient hasn't enabled mood sharing."), findsOneWidget);
   _expectMoodHidden();
 }
 
