@@ -32,8 +32,12 @@ class OllamaEmbedder:
     """nomic-embed-text via Ollama /api/embed. Uses nomic's task prefixes."""
 
     def __init__(self, base_url: str = "http://127.0.0.1:11434", model: str = "nomic-embed-text",
-                 timeout_s: float = 10.0, transport: httpx.BaseTransport | None = None, keep_alive: str = "30m"):
+                 timeout_s: float = 10.0, transport: httpx.BaseTransport | None = None, keep_alive: str = "30m",
+                 num_gpu: int | None = 0):
         self.base_url, self.model, self.transport = base_url.rstrip("/"), model, transport
+        # Latency: nomic-embed-text is tiny; on a shared/small GPU it took 2-3.5 s per call, on CPU 0.02-0.04 s.
+        # num_gpu=0 keeps it on CPU. Pass num_gpu=None to let Ollama choose.
+        self.num_gpu = num_gpu
         self.keep_alive = keep_alive  # A07: avoids a 5-10 s model reload between turns
         self.timeout = httpx.Timeout(timeout_s, connect=3.0)
         self.name = f"ollama:{model}"
@@ -41,9 +45,10 @@ class OllamaEmbedder:
     def embed(self, texts: list[str], *, query: bool) -> list[list[float]]:
         prefix = "search_query: " if query else "search_document: "
         with httpx.Client(timeout=self.timeout, transport=self.transport) as client:  # always closed
-            r = client.post(f"{self.base_url}/api/embed",
-                            json={"model": self.model, "input": [prefix + t for t in texts],
-                                  "keep_alive": self.keep_alive})
+            body = {"model": self.model, "input": [prefix + t for t in texts], "keep_alive": self.keep_alive}
+            if self.num_gpu is not None:
+                body["options"] = {"num_gpu": self.num_gpu}
+            r = client.post(f"{self.base_url}/api/embed", json=body)
             r.raise_for_status()
             vectors = r.json()["embeddings"]
         if len(vectors) != len(texts) or not all(vectors):
