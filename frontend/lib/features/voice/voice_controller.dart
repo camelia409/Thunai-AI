@@ -109,7 +109,12 @@ class MockVoiceApi implements VoiceApiPort {
 }
 
 class VoiceController extends ChangeNotifier {
-  VoiceController({required this.recorder, required this.api, ConversationPort? conversation, this.player})
+  VoiceController(
+      {required this.recorder,
+      required this.api,
+      ConversationPort? conversation,
+      this.player,
+      this.autoSendDelay = const Duration(milliseconds: 2500)})
       : conversation = conversation ?? MockConversation();
   final RecorderPort recorder;
   final VoiceApiPort api;
@@ -128,6 +133,12 @@ class VoiceController extends ChangeNotifier {
   Reply? reply;
   String? audioRef;
   final PlayerPort? player;
+
+  /// Hands-free only: a confident transcript is sent by itself after this pause, so the patient has a
+  /// moment to change it. Null turns this off (the patient then always taps Send).
+  final Duration? autoSendDelay;
+  Timer? _autoSend;
+  bool get autoSending => _autoSend?.isActive ?? false;
   bool playbackFailed = false;
   Timer? _limit;
   StreamSubscription<double>? _levels;
@@ -160,6 +171,7 @@ class VoiceController extends ChangeNotifier {
       return _finish();
     }
     if (stage == VoiceStage.transcribing || stage == VoiceStage.replying) return;
+    _autoSend?.cancel();
     await _begin(clear: true);
   }
 
@@ -283,7 +295,8 @@ class VoiceController extends ChangeNotifier {
       if (result.mock && api is! MockVoiceApi) backendMock = true; // connected, but backend is in mock mode
       if (result.text.trim().isEmpty) throw SilenceDetected();
       transcript = result;
-      _set(VoiceStage.review); // nothing is sent until the patient confirms
+      _set(VoiceStage.review); // sent only after the patient confirms, or after a pause if confident
+      _maybeAutoSend(result);
     } on SilenceDetected {
       if (handsFree) {
         _set(VoiceStage.idle); // heard nothing useful: just keep listening
@@ -296,8 +309,25 @@ class VoiceController extends ChangeNotifier {
     }
   }
 
+  void _maybeAutoSend(Transcript t) {
+    final delay = autoSendDelay;
+    if (!handsFree || delay == null || t.confidence < lowConfidence) return; // unsure: the patient checks it
+    _autoSend?.cancel();
+    _autoSend = Timer(delay, () {
+      if (stage == VoiceStage.review) send(transcript!.text);
+    });
+  }
+
+  /// The patient is changing the words or wants to say it again: do not send by itself.
+  void cancelAutoSend() {
+    if (!autoSending) return;
+    _autoSend?.cancel();
+    notifyListeners();
+  }
+
   /// The patient confirmed (and possibly corrected) the words: only now are they sent.
   Future<void> send(String text) async {
+    _autoSend?.cancel();
     final words = text.trim();
     if (stage != VoiceStage.review || words.isEmpty) return;
     transcript = Transcript(words, transcript!.language,

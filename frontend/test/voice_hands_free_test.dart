@@ -53,7 +53,7 @@ void main() {
   test('speech then a pause ends the turn by itself', () async {
     final rec = _MeterRecorder();
     final api = _Api();
-    final c = VoiceController(recorder: rec, api: api);
+    final c = VoiceController(recorder: rec, api: api, autoSendDelay: null);
     await c.startListening();
     expect(c.stage, VoiceStage.recording);
     await rec.feed([...List.filled(9, quiet), ...List.filled(5, loud)]);
@@ -69,7 +69,7 @@ void main() {
   test('a meter that starts at a very low reading does not make the room sound loud', () async {
     final rec = _MeterRecorder();
     final api = _Api();
-    final c = VoiceController(recorder: rec, api: api);
+    final c = VoiceController(recorder: rec, api: api, autoSendDelay: null);
     await c.startListening();
     await rec.feed([-160, -160, -160, -120, ...List.filled(30, -42.0)]);
     expect(c.speechHeard, isFalse);
@@ -79,7 +79,7 @@ void main() {
   test('a single click or cough is not speech', () async {
     final rec = _MeterRecorder();
     final api = _Api();
-    final c = VoiceController(recorder: rec, api: api);
+    final c = VoiceController(recorder: rec, api: api, autoSendDelay: null);
     await c.startListening();
     await rec.feed([...List.filled(10, quiet), loud, ...List.filled(30, quiet)]);
     expect(c.speechHeard, isFalse);
@@ -90,7 +90,7 @@ void main() {
   test('a steady loud room is not speech either', () async {
     final rec = _MeterRecorder();
     final api = _Api();
-    final c = VoiceController(recorder: rec, api: api);
+    final c = VoiceController(recorder: rec, api: api, autoSendDelay: null);
     await c.startListening();
     await rec.feed(List.filled(40, -30.0));
     expect(c.speechHeard, isFalse);
@@ -100,7 +100,7 @@ void main() {
   test('tapping while nobody has spoken stops listening and sends nothing', () async {
     final rec = _MeterRecorder();
     final api = _Api();
-    final c = VoiceController(recorder: rec, api: api);
+    final c = VoiceController(recorder: rec, api: api, autoSendDelay: null);
     await c.startListening();
     await rec.feed(List.filled(10, quiet));
     await c.toggle();
@@ -112,7 +112,7 @@ void main() {
   test('twelve silent seconds restart the recording instead of sending it', () async {
     final rec = _MeterRecorder();
     final api = _Api();
-    final c = VoiceController(recorder: rec, api: api);
+    final c = VoiceController(recorder: rec, api: api, autoSendDelay: null);
     await c.startListening();
     await rec.feed(List.filled(125, quiet));
     expect(rec.starts, 2);
@@ -123,7 +123,7 @@ void main() {
 
   test('an empty transcript goes back to listening without an error', () async {
     final rec = _MeterRecorder();
-    final c = VoiceController(recorder: rec, api: _Api(text: ''));
+    final c = VoiceController(recorder: rec, api: _Api(text: ''), autoSendDelay: null);
     await c.startListening();
     await rec.feed([...List.filled(9, quiet), ...List.filled(5, loud), ...List.filled(16, quiet)]);
     await Future<void>.delayed(Duration.zero);
@@ -135,7 +135,7 @@ void main() {
   test('it listens again only after the reply has finished playing', () async {
     final rec = _MeterRecorder();
     final player = _Player();
-    final c = VoiceController(recorder: rec, api: _Api(), player: player);
+    final c = VoiceController(recorder: rec, api: _Api(), player: player, autoSendDelay: null);
     await c.startListening();
     await rec.feed([...List.filled(9, quiet), ...List.filled(5, loud), ...List.filled(16, quiet)]);
     await Future<void>.delayed(Duration.zero);
@@ -148,7 +148,7 @@ void main() {
   test('the mic is closed before a reply is replayed', () async {
     final rec = _MeterRecorder();
     final player = _Player();
-    final c = VoiceController(recorder: rec, api: _Api(), player: player);
+    final c = VoiceController(recorder: rec, api: _Api(), player: player, autoSendDelay: null);
     await c.startListening();
     await rec.feed([...List.filled(9, quiet), ...List.filled(5, loud), ...List.filled(16, quiet)]);
     await Future<void>.delayed(Duration.zero);
@@ -160,7 +160,7 @@ void main() {
 
   test('closing the screen stops the mic', () async {
     final rec = _MeterRecorder();
-    final c = VoiceController(recorder: rec, api: _Api());
+    final c = VoiceController(recorder: rec, api: _Api(), autoSendDelay: null);
     await c.startListening();
     await c.pauseListening();
     expect(c.stage, VoiceStage.idle);
@@ -173,4 +173,53 @@ void main() {
     expect(c.stage, VoiceStage.idle);
     expect(c.handsFree, isFalse);
   });
+
+  group('automatic send', () {
+    Future<VoiceController> spoken(_Api api, _Player player, {Duration? delay}) async {
+      final rec = _MeterRecorder();
+      final c = VoiceController(
+          recorder: rec, api: api, player: player, autoSendDelay: delay ?? const Duration(milliseconds: 40));
+      await c.startListening();
+      await rec.feed([...List.filled(9, quiet), ...List.filled(5, loud), ...List.filled(16, quiet)]);
+      await Future<void>.delayed(Duration.zero);
+      return c;
+    }
+
+    test('a confident transcript is sent by itself after a short pause', () async {
+      final player = _Player();
+      final c = await spoken(_Api(), player);
+      expect(c.stage, VoiceStage.review);
+      expect(c.autoSending, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(c.reply, isNotNull);
+      expect(player.plays, 1);
+    });
+
+    test('changing the words stops the automatic send', () async {
+      final player = _Player();
+      final c = await spoken(_Api(), player);
+      c.cancelAutoSend();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(c.stage, VoiceStage.review);
+      expect(c.reply, isNull);
+      expect(player.plays, 0);
+    });
+
+    test('an unsure transcript is never sent by itself', () async {
+      final rec = _MeterRecorder();
+      final c = VoiceController(
+          recorder: rec, api: _UnsureApi(), autoSendDelay: const Duration(milliseconds: 40));
+      await c.startListening();
+      await rec.feed([...List.filled(9, quiet), ...List.filled(5, loud), ...List.filled(16, quiet)]);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(c.stage, VoiceStage.review);
+      expect(c.autoSending, isFalse);
+    });
+  });
+}
+
+class _UnsureApi extends _Api {
+  @override
+  Future<Transcript> transcribe(Uint8List audio, String language) async =>
+      const Transcript('maybe', 'en', confidence: 0.2);
 }

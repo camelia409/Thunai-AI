@@ -57,6 +57,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
         return 'Working on it...';
       case VoiceStage.review:
         if (c.error == VoiceError.network) return 'It did not send. Please try again.';
+        if (c.autoSending) return 'Sending in a moment... tap the words to change them';
         return c.transcript!.confidence < lowConfidence
             ? 'I am not sure I heard that. Please correct it or say it again.'
             : 'Is this right? You can correct it before sending.';
@@ -144,6 +145,8 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
                         TextField(
                           key: const Key('words'),
                           controller: _words,
+                          onTap: c.cancelAutoSend,
+                          onChanged: (_) => c.cancelAutoSend(),
                           maxLines: null,
                           style: Theme.of(context).textTheme.titleLarge,
                           decoration: const InputDecoration(labelText: 'What I heard'),
