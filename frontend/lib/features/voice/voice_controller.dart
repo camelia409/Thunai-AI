@@ -45,7 +45,7 @@ const levelInterval = Duration(milliseconds: 100);
 const _calibrationSamples = 8; // the first 0.8 s only teaches the room-noise level
 const _invalidDb = -80.0; // readings below this are the meter warming up, not sound
 const _speechSamples = 3; // 0.3 s clearly above the room noise counts as speech
-const _endSilenceSamples = 15; // 1.5 s of quiet after speech ends the turn
+const _endSilenceSamples = 10; // 1.0 s of quiet after speech ends the turn
 const _noSpeechSamples = 120; // 12 s of nothing: throw the recording away and keep listening
 const _speechRise = 10.0; // dB above the room noise
 const _quietRise = 6.0; // within this many dB of the room noise counts as quiet
@@ -114,7 +114,7 @@ class VoiceController extends ChangeNotifier {
       required this.api,
       ConversationPort? conversation,
       this.player,
-      this.autoSendDelay = const Duration(milliseconds: 2500)})
+      this.autoSendDelay = const Duration(milliseconds: 1500)})
       : conversation = conversation ?? MockConversation();
   final RecorderPort recorder;
   final VoiceApiPort api;
