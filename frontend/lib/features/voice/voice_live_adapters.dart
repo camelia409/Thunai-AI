@@ -1,4 +1,5 @@
 // Owner: Janet. Real adapters: microphone (record), authenticated HTTP (http), playback (audioplayers).
+import 'dart:async';
 import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart' show Uint8List;
@@ -55,8 +56,11 @@ class HttpTransport implements ApiTransport {
 }
 
 /// Browser and Android. On a phone the audio passes through a temporary file that is deleted once read.
-class MicRecorder implements RecorderPort {
+class MicRecorder implements LevelRecorder {
   final _recorder = AudioRecorder();
+
+  @override
+  Stream<double> get levels => _recorder.onAmplitudeChanged(levelInterval).map((a) => a.current);
 
   @override
   Future<void> start() async {
@@ -80,12 +84,35 @@ class ReplyPlayer implements PlayerPort {
   final ApiTransport transport;
   final _player = AudioPlayer();
 
+  Completer<void>? _playing;
+
+  /// Returns when the reply has finished or was stopped, so the app can listen again afterwards.
   @override
   Future<void> play(String audioRef) async {
     final bytes = await transport.getBytes(audioRef);
-    await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+    final finished = _playing = Completer<void>();
+    var started = false;
+    final sub = _player.onPlayerStateChanged.listen((s) {
+      if (s == PlayerState.playing) started = true;
+      if (started && (s == PlayerState.completed || s == PlayerState.stopped) && !finished.isCompleted) {
+        finished.complete();
+      }
+    });
+    try {
+      await _player.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+      await finished.future.timeout(const Duration(seconds: 90));
+    } on TimeoutException {
+      // Give up waiting; the text is still on screen.
+    } finally {
+      await sub.cancel();
+      _playing = null;
+    }
   }
 
   @override
-  Future<void> stop() => _player.stop();
+  Future<void> stop() async {
+    final pending = _playing;
+    if (pending != null && !pending.isCompleted) pending.complete();
+    await _player.stop();
+  }
 }

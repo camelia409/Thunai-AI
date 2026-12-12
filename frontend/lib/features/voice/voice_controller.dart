@@ -35,6 +35,22 @@ abstract class RecorderPort {
   Future<Uint8List> stop();
 }
 
+/// A recorder that also reports how loud it is (dB, about -60 quiet to 0 loud), one value per
+/// [levelInterval] while recording. With one, the app listens by itself and stops when the patient pauses.
+abstract class LevelRecorder implements RecorderPort {
+  Stream<double> get levels;
+}
+
+const levelInterval = Duration(milliseconds: 100);
+const _calibrationSamples = 8; // the first 0.8 s only teaches the room-noise level
+const _invalidDb = -80.0; // readings below this are the meter warming up, not sound
+const _speechSamples = 3; // 0.3 s clearly above the room noise counts as speech
+const _endSilenceSamples = 15; // 1.5 s of quiet after speech ends the turn
+const _noSpeechSamples = 120; // 12 s of nothing: throw the recording away and keep listening
+const _speechRise = 10.0; // dB above the room noise
+const _quietRise = 6.0; // within this many dB of the room noise counts as quiet
+const _minSpeechDb = -45.0;
+
 /// Talks to POST /v1/voice/transcribe and /v1/voice/speak.
 abstract class VoiceApiPort {
   Future<Transcript> transcribe(Uint8List audio, String language);
@@ -114,6 +130,15 @@ class VoiceController extends ChangeNotifier {
   final PlayerPort? player;
   bool playbackFailed = false;
   Timer? _limit;
+  StreamSubscription<double>? _levels;
+  bool speechHeard = false;
+  double? _floor;
+  final _calib = <double>[];
+  int _samples = 0, _loud = 0, _quiet = 0;
+  bool _restarting = false;
+
+  /// True when the recorder reports loudness: the app listens without a tap.
+  bool get handsFree => recorder is LevelRecorder;
 
   VoiceStage stage = VoiceStage.idle;
   VoiceError? error;
@@ -127,19 +152,47 @@ class VoiceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// One tap starts, the next tap stops and transcribes.
+  /// Tap while listening and nothing was said: stop listening. Tap after speech: finish now.
+  /// Tap when idle: start. Without a loudness meter one tap starts and the next stops.
   Future<void> toggle() async {
-    if (stage == VoiceStage.recording) return _finish();
+    if (stage == VoiceStage.recording) {
+      if (handsFree && !speechHeard) return _stopListening();
+      return _finish();
+    }
     if (stage == VoiceStage.transcribing || stage == VoiceStage.replying) return;
-    transcript = null;
-    reply = null;
-    audioRef = null;
+    await _begin(clear: true);
+  }
+
+  /// Start listening without a tap (only when the recorder has a loudness meter).
+  Future<void> startListening() async {
+    if (!handsFree) return;
+    if (stage != VoiceStage.idle && stage != VoiceStage.done) return;
+    await _begin(clear: false);
+  }
+
+  /// Stop listening and drop the recording (screen closed or app in the background).
+  Future<void> pauseListening() async {
+    if (stage == VoiceStage.recording) await _stopListening();
+  }
+
+  Future<void> _begin({required bool clear}) async {
+    if (clear) {
+      transcript = null;
+      reply = null;
+      audioRef = null;
+    }
     try {
       await _stopPlayback();
       await recorder.start();
-      _limit = Timer(maxRecording, () {
-        if (stage == VoiceStage.recording) _finish();
-      });
+      _armLimit();
+      speechHeard = false;
+      _floor = null;
+      _calib.clear();
+      _samples = _loud = _quiet = 0;
+      if (recorder is LevelRecorder) {
+        await _levels?.cancel();
+        _levels = (recorder as LevelRecorder).levels.listen(_onLevel);
+      }
       _set(VoiceStage.recording);
     } on MicPermissionDenied {
       _set(VoiceStage.error, err: VoiceError.permissionDenied);
@@ -148,8 +201,81 @@ class VoiceController extends ChangeNotifier {
     }
   }
 
+  void _armLimit() {
+    _limit?.cancel();
+    _limit = Timer(maxRecording, () {
+      if (stage == VoiceStage.recording) _finish();
+    });
+  }
+
+  void _onLevel(double db) {
+    if (stage != VoiceStage.recording || _restarting) return;
+    _samples++;
+    if (_samples <= _calibrationSamples) {
+      if (db > _invalidDb) _calib.add(db); // learn how loud the room is
+      return;
+    }
+    if (_floor == null) {
+      if (_calib.isEmpty) return; // the meter is still warming up
+      final sorted = [..._calib]..sort();
+      _floor = sorted[sorted.length ~/ 2];
+    }
+    if (!speechHeard) {
+      final f = _floor!;
+      // The floor follows quieter moments down and rises only slowly.
+      final floor = _floor = db < f ? f + (db - f) * 0.1 : f + (db - f) * 0.02;
+      if (_samples > _calibrationSamples && db > floor + _speechRise && db > _minSpeechDb) {
+        if (++_loud >= _speechSamples) {
+          speechHeard = true;
+          _quiet = 0;
+          transcript = null; // a new turn: the last one leaves the screen
+          reply = null;
+          audioRef = null;
+          notifyListeners();
+        }
+      } else {
+        _loud = 0;
+      }
+      if (_samples >= _noSpeechSamples) _restart();
+    } else if (db < _floor! + _quietRise) {
+      if (++_quiet >= _endSilenceSamples) _finish();
+    } else {
+      _quiet = 0;
+    }
+  }
+
+  /// Nobody spoke for a while: drop the recording and start a fresh one.
+  Future<void> _restart() async {
+    _restarting = true;
+    try {
+      await recorder.stop();
+      await recorder.start();
+      _armLimit();
+      _floor = null;
+      _calib.clear();
+      _samples = _loud = 0;
+    } catch (_) {
+      await _levels?.cancel();
+      _set(VoiceStage.error, err: VoiceError.unknown);
+    } finally {
+      _restarting = false;
+    }
+  }
+
+  Future<void> _stopListening() async {
+    _limit?.cancel();
+    await _levels?.cancel();
+    _levels = null;
+    try {
+      await recorder.stop();
+    } catch (_) {}
+    _set(VoiceStage.idle);
+  }
+
   Future<void> _finish() async {
     _limit?.cancel();
+    await _levels?.cancel();
+    _levels = null;
     _set(VoiceStage.transcribing);
     try {
       final audio = await recorder.stop();
@@ -159,6 +285,11 @@ class VoiceController extends ChangeNotifier {
       transcript = result;
       _set(VoiceStage.review); // nothing is sent until the patient confirms
     } on SilenceDetected {
+      if (handsFree) {
+        _set(VoiceStage.idle); // heard nothing useful: just keep listening
+        await startListening();
+        return;
+      }
       _set(VoiceStage.error, err: VoiceError.silence);
     } catch (_) {
       _set(VoiceStage.error, err: VoiceError.network);
@@ -185,11 +316,14 @@ class VoiceController extends ChangeNotifier {
     }
     _set(VoiceStage.done);
     await replay();
+    // The reply has finished playing (or was stopped): listen again, never while it plays.
+    if (stage == VoiceStage.done) await startListening();
   }
 
   /// Play (or replay) the spoken reply. The written reply stays visible if this fails.
   Future<void> replay() async {
     if (player == null || audioRef == null) return;
+    if (stage == VoiceStage.recording) await _stopListening(); // the mic must not hear the reply
     playbackFailed = false;
     try {
       await player!.play(audioRef!);
@@ -209,5 +343,8 @@ class VoiceController extends ChangeNotifier {
   }
 
   /// Clear an error and go back to the start so the person can try again.
-  void retry() => _set(VoiceStage.idle);
+  void retry() {
+    _set(VoiceStage.idle);
+    startListening();
+  }
 }

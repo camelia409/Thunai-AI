@@ -12,13 +12,32 @@ class VoiceScreen extends StatefulWidget {
   State<VoiceScreen> createState() => _VoiceScreenState();
 }
 
-class _VoiceScreenState extends State<VoiceScreen> {
+class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
   VoiceController get c => widget.controller;
   final _words = TextEditingController();
   Transcript? _shown;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // With a loudness meter the app listens by itself as soon as the screen is open.
+    WidgetsBinding.instance.addPostFrameCallback((_) => c.startListening());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      c.startListening();
+    } else {
+      c.pauseListening(); // never keep the mic open in the background
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    c.pauseListening();
     _words.dispose();
     super.dispose();
   }
@@ -26,8 +45,13 @@ class _VoiceScreenState extends State<VoiceScreen> {
   String _hint() {
     switch (c.stage) {
       case VoiceStage.idle:
-        return 'Tap the circle and speak';
+        return c.handsFree ? 'Tap the circle to start listening' : 'Tap the circle and speak';
       case VoiceStage.recording:
+        if (c.handsFree) {
+          return c.speechHeard
+              ? 'Listening... I will stop when you pause'
+              : 'I am listening. Just start speaking.';
+        }
         return 'Listening... tap again when you are done';
       case VoiceStage.transcribing:
         return 'Working on it...';
