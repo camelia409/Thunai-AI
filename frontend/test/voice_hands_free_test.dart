@@ -97,16 +97,20 @@ void main() {
     expect(api.heard, 0);
   });
 
-  test('tapping while nobody has spoken stops listening and sends nothing', () async {
+  test('tapping while nobody has spoken keeps listening and sends nothing', () async {
     final rec = _MeterRecorder();
     final api = _Api();
     final c = VoiceController(recorder: rec, api: api, autoSendDelay: null);
     await c.startListening();
     await rec.feed(List.filled(10, quiet));
     await c.toggle();
-    expect(c.stage, VoiceStage.idle);
+    expect(c.stage, VoiceStage.recording); // still listening: no second tap needed
     expect(api.heard, 0);
-    expect(rec.stops, 1);
+    expect(rec.starts, 2);
+    await rec.feed([...List.filled(10, quiet), ...List.filled(5, loud), ...List.filled(16, quiet)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(c.stage, VoiceStage.review); // and it still hears the next sentence
+    expect(api.heard, 1);
   });
 
   test('twelve silent seconds restart the recording instead of sending it', () async {

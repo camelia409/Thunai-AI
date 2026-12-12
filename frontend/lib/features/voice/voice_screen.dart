@@ -84,6 +84,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
         listenable: c,
         builder: (context, _) {
           final recording = c.stage == VoiceStage.recording;
+          final waiting = recording && c.handsFree && !c.speechHeard; // listening, nobody has spoken yet
           final busy = c.stage == VoiceStage.transcribing || c.stage == VoiceStage.replying;
           if (c.stage == VoiceStage.review && !identical(_shown, c.transcript)) {
             _shown = c.transcript;
@@ -120,7 +121,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
                             height: 160,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: recording
+                              color: recording && !waiting
                                   ? Theme.of(context).colorScheme.error
                                   : Theme.of(context).colorScheme.primary,
                             ),
@@ -128,9 +129,9 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
                                 ? Center(
                                     child: CircularProgressIndicator(
                                         color: Theme.of(context).colorScheme.onPrimary))
-                                : Icon(recording ? Icons.stop : (failed ? Icons.refresh : Icons.mic),
+                                : Icon(recording && !waiting ? Icons.stop : (failed ? Icons.refresh : Icons.mic),
                                     size: 72,
-                                    color: recording
+                                    color: recording && !waiting
                                         ? Theme.of(context).colorScheme.onError
                                         : Theme.of(context).colorScheme.onPrimary),
                           ),

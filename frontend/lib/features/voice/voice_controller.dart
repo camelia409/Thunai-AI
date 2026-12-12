@@ -163,11 +163,11 @@ class VoiceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Tap while listening and nothing was said: stop listening. Tap after speech: finish now.
+  /// Tap while listening and nothing was said: start a fresh listen (it never stays off). Tap after speech: finish now.
   /// Tap when idle: start. Without a loudness meter one tap starts and the next stops.
   Future<void> toggle() async {
     if (stage == VoiceStage.recording) {
-      if (handsFree && !speechHeard) return _stopListening();
+      if (handsFree && !speechHeard) return _restart(); // nobody spoke yet: keep listening, never switch off
       return _finish();
     }
     if (stage == VoiceStage.transcribing || stage == VoiceStage.replying) return;
