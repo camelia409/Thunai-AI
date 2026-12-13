@@ -23,9 +23,12 @@ class Transcript {
 }
 
 class Reply {
-  const Reply(this.text, this.language);
+  const Reply(this.text, this.language, {this.noteDraft});
   final String text;
   final String language;
+
+  /// Unsaved doctor-notes suggestion from the server (the patient's own words), or null.
+  final String? noteDraft;
 }
 
 class MicPermissionDenied implements Exception {}
@@ -155,6 +158,13 @@ class VoiceController extends ChangeNotifier {
     notifyListeners();
   }
   Reply? reply;
+
+  /// True once the current reply's note suggestion was saved, so it cannot be added twice.
+  bool noteAdded = false;
+  void markNoteAdded() {
+    noteAdded = true;
+    notifyListeners();
+  }
   String? audioRef;
   final PlayerPort? player;
 
@@ -365,6 +375,7 @@ class VoiceController extends ChangeNotifier {
     _set(VoiceStage.replying);
     try {
       reply = await conversation.reply(words, transcript!.language);
+      noteAdded = false;
     } catch (_) {
       _set(VoiceStage.review, err: VoiceError.network); // keep the words so they can resend
       return;

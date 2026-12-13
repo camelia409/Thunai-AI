@@ -3,6 +3,9 @@
 
 import 'package:flutter/material.dart';
 
+import '../features/notes/note_editor.dart';
+import '../features/notes/notes_api.dart';
+import '../features/notes/notes_feature.dart';
 import '../features/support/support_api.dart' show SupportRequest;
 import '../features/support/support_feature.dart';
 import '../features/voice/voice_api_client.dart';
@@ -154,13 +157,17 @@ class _VoiceEntryState extends State<VoiceEntry> {
         service: _service,
         role: 'patient',
         title: 'Voice',
-        builder: (context, session, ended) => _VoiceSession(key: ValueKey(session.token), build: () => _build(session)),
+        builder: (context, session, ended) => _VoiceSession(
+            key: ValueKey(session.token),
+            build: () => _build(session),
+            onAddToNotes: (draft) => openNoteDraft(context, () => NotesApi(session.token), draft)),
       );
 }
 
 class _VoiceSession extends StatefulWidget {
-  const _VoiceSession({super.key, required this.build});
+  const _VoiceSession({super.key, required this.build, this.onAddToNotes});
   final VoiceController Function() build;
+  final Future<bool> Function(String draft)? onAddToNotes;
 
   @override
   State<_VoiceSession> createState() => _VoiceSessionState();
@@ -170,7 +177,19 @@ class _VoiceSessionState extends State<_VoiceSession> {
   late final VoiceController _controller = widget.build();
 
   @override
-  Widget build(BuildContext context) => VoiceScreen(controller: _controller);
+  Widget build(BuildContext context) => VoiceScreen(controller: _controller, onAddToNotes: widget.onAddToNotes);
+}
+
+/// Voice -> Doctor Notes: Janet's editor opens prefilled with the suggestion (nothing stored until Save).
+/// Cancel leaves storage unchanged. After a Save, her Notes list (with its Summary) shows the saved note.
+Future<bool> openNoteDraft(BuildContext context, NotesApi Function() notesApi, String draft) async {
+  final editorApi = notesApi();
+  final saved = await Navigator.push<bool>(
+      context, MaterialPageRoute(builder: (_) => NoteEditor(api: editorApi, suggestedDraft: draft)));
+  editorApi.close();
+  if (saved != true || !context.mounted) return false;
+  await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => NotesFeature(api: notesApi())));
+  return true;
 }
 
 /// The one session service for the running app (the launch role decides what Support opens as).

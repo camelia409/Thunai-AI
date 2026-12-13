@@ -51,7 +51,9 @@ class HttpVoiceApi implements VoiceApiPort, ConversationPort {
       j = await send();
     }
     _session = j['session_id'] as String;
-    return Reply(j['reply_text'] as String, j['language'] as String);
+    final draft = j['suggested_note'];
+    return Reply(j['reply_text'] as String, j['language'] as String,
+        noteDraft: draft is Map<String, dynamic> ? draft['text'] as String? : null);
   }
 
   @override

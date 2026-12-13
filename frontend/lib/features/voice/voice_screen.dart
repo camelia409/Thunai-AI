@@ -5,8 +5,11 @@ import '../../shared/widgets.dart';
 import 'voice_controller.dart';
 
 class VoiceScreen extends StatefulWidget {
-  const VoiceScreen({super.key, required this.controller});
+  const VoiceScreen({super.key, required this.controller, this.onAddToNotes});
   final VoiceController controller;
+
+  /// Opens the doctor-notes editor prefilled with [draft]; resolves true only if the patient saved it.
+  final Future<bool> Function(String draft)? onAddToNotes;
 
   @override
   State<VoiceScreen> createState() => _VoiceScreenState();
@@ -183,6 +186,18 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
                                       label: const Text('Stop')),
                                 if (c.playbackFailed)
                                   const Text('I could not play the voice. Please read the reply.'),
+                                if (c.reply!.noteDraft != null && widget.onAddToNotes != null)
+                                  c.noteAdded
+                                      ? const Padding(
+                                          padding: EdgeInsets.only(top: 8),
+                                          child: Text('Added to your doctor notes.', key: Key('note-added')))
+                                      : OutlinedButton.icon(
+                                          key: const Key('add-to-notes'),
+                                          onPressed: () async {
+                                            if (await widget.onAddToNotes!(c.reply!.noteDraft!)) c.markNoteAdded();
+                                          },
+                                          icon: const Icon(Icons.edit_note),
+                                          label: const Text('Add to doctor notes')),
                               ],
                             ]),
                           ),
