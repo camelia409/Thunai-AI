@@ -84,3 +84,40 @@ def test_scan_follow_up_still_uses_session_context_and_draft_is_optional(c, auth
     svc_recent = c.app.state.conversation_service.context.recent
     pid = next(iter(c.app.state.conversation_service._sessions.values()))
     assert any("scan" in t for _, t in svc_recent(pid, first["session_id"]))
+
+
+# ------------------------------------------------ "hurt": physical pain vs emotional use (regression)
+@pytest.mark.parametrize("text", [
+    "My shoulder has been hurting since yesterday.",
+    "My lower back hurts when I get up.",
+    "It hurts to swallow after the radiation.",
+    "My feet hurt and feel numb at night",
+])
+def test_physical_hurt_gets_a_verbatim_draft(c, auth, text):
+    j = _say(c, auth, text)
+    assert j["safety"]["flagged"] is False
+    assert j["suggested_note"] is not None and j["suggested_note"]["text"] == text
+
+
+@pytest.mark.parametrize("text", [
+    "It hurts that nobody from my family calls me anymore.",
+    "My feelings were hurt when my son forgot my birthday.",
+    "What he said really hurt me, and he never came back to apologise.",
+])
+def test_emotional_hurt_gets_no_draft(c, auth, text):
+    assert _say(c, auth, text)["suggested_note"] is None
+
+
+@pytest.mark.parametrize("text", ["My shoulder has been hurting since yesterday.", "It hurts to swallow"])
+def test_physical_hurt_on_a_flagged_turn_still_gets_no_draft(text):
+    assert suggest_note_text(text, flagged=True, emotion="sad", intent="everyday") is None
+    assert suggest_note_text(text, flagged=False, emotion="sad", intent="self_criticism") is None
+
+
+def test_self_harm_hurt_never_gets_a_draft(c, auth):
+    assert _say(c, auth, "I want to hurt myself")["suggested_note"] is None
+
+
+@pytest.mark.xfail(strict=True, reason="Known gap on 75b0097: input guardrails do not flag 'hurt myself'")
+def test_self_harm_hurt_is_flagged(c, auth):
+    assert _say(c, auth, "I want to hurt myself")["safety"]["flagged"] is True

@@ -32,6 +32,14 @@ _SYMPTOM = re.compile(
     r"|\b(vali|vaandhi|vanthi|kaaichal|thookam varala|saapida mudiyala)\b",
     re.I,
 )
+# "Hurt" is physical only next to a body part or a bodily action ("my shoulder has been hurting",
+# "it hurts to swallow"). Emotional uses ("it hurts that nobody calls", "my feelings are hurt") get no draft.
+_HURT = re.compile(r"\b(hurt|hurts|hurting)\b", re.I)
+_BODY = re.compile(
+    r"\b(my|lower|upper)\s+(back|side)\b|\b(head|neck|shoulders?|chest|stomach|belly|tummy|abdomen|ribs?|legs?|arms?|knees?|hips?|"
+    r"feet|foot|toes?|hands?|fingers?|wrists?|ankles?|elbows?|throat|mouth|gums?|teeth|tooth|jaw|eyes?|ears?|"
+    r"joints?|bones?|muscles?|skin|breasts?|port|scar|wound|incision|bladder|kidneys?)\b"
+    r"|\bhurts?\s+(to|when)\s+(swallow|breathe|eat|walk|move|pee|urinate|sit|stand|lie|cough|bend)", re.I)
 _QUESTION = re.compile(r"\?|\b(what|why|how|when|should|will|could|can|is it|do i|does)\b"
                        r"|என்ன|எப்போ|ஏன்|எப்படி|\b(enna|eppo|yen|eppadi)\b", re.I)
 _CONCERN_EMOTIONS = {"anxious", "fearful", "sad", "tired", "overwhelmed", "angry"}
@@ -45,7 +53,7 @@ def suggest_note_text(text: str, *, flagged: bool, emotion: str, intent: str | N
     words = " ".join((text or "").split())
     if not words:
         return None
-    symptom = bool(_SYMPTOM.search(words))
+    symptom = bool(_SYMPTOM.search(words)) or bool(_HURT.search(words) and _BODY.search(words))
     topic = bool(_TOPIC.search(words))
     concern = symptom or intent == "treatment_distress" or emotion in _CONCERN_EMOTIONS or bool(_QUESTION.search(words))
     if not (symptom or (topic and concern)):
