@@ -42,6 +42,52 @@
           "created_at": "2026-12-05T10:00:00Z"
         }
       }
+    },
+    {
+      "name": "english_scan_worry_with_note_draft",
+      "endpoint": "POST /v1/conversation/reply",
+      "caller": {
+        "role": "patient",
+        "user_id": "usr_demo_pat01",
+        "patient_id": "pat_demo01"
+      },
+      "request": {
+        "schema": "ConversationRequest",
+        "body": {
+          "text": "My scan is tomorrow and I am really worried about it.",
+          "language": "auto",
+          "input_mode": "voice"
+        }
+      },
+      "response": {
+        "status": 200,
+        "schema": "ConversationResponse",
+        "body": {
+          "session_id": "ses_demo0001",
+          "turn_id": "trn_demo0001",
+          "reply_text": "It makes sense to feel scared before a scan. I'm here with you. What worries you most about tomorrow?",
+          "language": "en",
+          "emotion": {
+            "label": "fearful",
+            "confidence": 0.82,
+            "source": "conversation_inference"
+          },
+          "safety": {
+            "flagged": false,
+            "category": "none",
+            "action": "none"
+          },
+          "memory_used": false,
+          "mock": true,
+          "created_at": "2026-12-05T10:00:00Z",
+          "suggested_note": {
+            "text": "My scan is tomorrow and I am really worried about it.",
+            "timing": null,
+            "source_turn_id": "trn_demo0001",
+            "requires_explicit_save": true
+          }
+        }
+      }
     }
   ]
 }

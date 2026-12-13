@@ -143,6 +143,15 @@ class ConversationRequest(Contract):
     session_id: Id | None = None
 
 
+class NoteDraft(Contract):
+    """Unsaved, editable doctor-notes suggestion. The patient's own words; saved only by an explicit Save
+    through /v1/support/appointment-notes."""
+    text: str = Field(min_length=1, max_length=1000)
+    timing: str | None = Field(default=None, max_length=120)  # never inferred: left for the patient
+    source_turn_id: Id
+    requires_explicit_save: Literal[True] = True
+
+
 class ConversationResponse(Contract):
     session_id: Id
     turn_id: Id
@@ -153,6 +162,7 @@ class ConversationResponse(Contract):
     memory_used: bool
     mock: bool
     created_at: datetime
+    suggested_note: NoteDraft | None = None  # optional; absent/null on flagged or non-care turns
 
 
 class TranscriptionResponse(Contract):

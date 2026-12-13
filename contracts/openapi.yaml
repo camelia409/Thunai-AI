@@ -727,6 +727,24 @@ components:
         memory_used: { type: boolean }
         mock: { type: boolean }
         created_at: { $ref: "#/components/schemas/Timestamp" }
+        suggested_note:
+          description: >-
+            Optional, unsaved doctor-notes draft (the patient's own words). Present only for a non-flagged turn
+            that raises a care-related concern. Saved only by an explicit patient Save via
+            POST /v1/support/appointment-notes.
+          oneOf:
+            - { $ref: "#/components/schemas/NoteDraft" }
+            - { type: "null" }
+
+    NoteDraft:
+      type: object
+      additionalProperties: false
+      required: [text, source_turn_id, requires_explicit_save]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 1000 }
+        timing: { type: [string, "null"], maxLength: 120 }
+        source_turn_id: { $ref: "#/components/schemas/Id" }
+        requires_explicit_save: { type: boolean, const: true }
 
     TranscriptionRequest:
       type: object

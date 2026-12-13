@@ -8,12 +8,13 @@ import logging
 from app.core.contracts.interfaces import ConsentReader, EmotionEventSink, Guardrails, LLMGateway, MemoryStore
 from app.core.contracts.schemas import (
     CallerContext, ConsentScope, ConsentUpdateRequest, ConversationRequest, ConversationResponse, EmotionEvent,
-    EmotionObservation, MemoryDeletionResponse, MemoryRecord,
+    EmotionObservation, MemoryDeletionResponse, MemoryRecord, NoteDraft,
 )
 from app.core.errors import ApiError
 from app.core.ids import new_id, utcnow
 from app.modules.conversation.graph import build_graph
 from app.modules.conversation.memory_policy import select_memories
+from app.modules.conversation.note_draft import suggest_note_text
 from app.modules.conversation.session_context import SessionContext
 
 log = logging.getLogger("thunai.conversation")
@@ -121,4 +122,12 @@ class ConversationServiceImpl:
             emotion=EmotionObservation(label=state["emotion"], confidence=state["confidence"],
                                        source="conversation_inference"),
             safety=state["safety"], memory_used=bool(state.get("memories")),
-            mock=getattr(self.gateway, "is_mock", True), created_at=utcnow())
+            mock=getattr(self.gateway, "is_mock", True), created_at=utcnow(),
+            suggested_note=self._note_draft(request.text, state, turn_id))
+
+    @staticmethod
+    def _note_draft(text: str, state, turn_id: str) -> NoteDraft | None:
+        """Offered only after both guards passed (state["safety"] reflects input AND output guard)."""
+        draft = suggest_note_text(text, flagged=state["safety"].flagged, emotion=state.get("emotion", "unknown"),
+                                  intent=state.get("intent"))
+        return NoteDraft(text=draft, source_turn_id=turn_id) if draft else None
