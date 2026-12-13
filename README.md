@@ -36,26 +36,6 @@ On Windows PowerShell, use `py -m venv .venv` and `.venv\Scripts\python` in plac
 
 The API health check is at `http://127.0.0.1:8000/health`. Open `http://127.0.0.1:8000/docs` for the local API reference. Default configuration uses mock providers, so this startup needs no external API keys. Support data is in memory unless `THUNAI_SQLITE_PATH` is configured. See `.env.example` and `docs/ENVIRONMENT_SETUP.md` for configuration.
 
-### Run the app
-
-The app opens its own short-lived local session, so there is no token to type. Three conditions apply:
-
-- **Live backend.** Against a backend in mock mode, the app stops with a sample-mode notice.
-- **Local sessions enabled.** The backend needs `THUNAI_ENV=demo` and `THUNAI_LOCAL_SESSIONS=patient,caregiver`. Without them the session route does not exist.
-- **Loopback, same-origin requests.** A Flutter Web page served from another port is refused.
-
-The supported path is an Android phone over USB. On Windows, from the repository root:
-
-```powershell
-scripts\start_demo_live.cmd
-scripts\connect_android.cmd
-scripts\build_demo_apk.cmd http://127.0.0.1:8010 install
-```
-
-`start_demo_live.cmd` runs the backend on `127.0.0.1:8010` with local sessions enabled. It needs a git-ignored `.env` with your free-tier keys (see `.env.example`) and Ollama with `nomic-embed-text`. `connect_android.cmd` forwards the phone's port 8010 to the laptop with `adb reverse`; run it again after every reconnect. `build_demo_apk.cmd` builds and installs the debug APK. Add `caregiver` as a third argument for a build whose Support screen opens as the caregiver. For one-time setup and troubleshooting, see `docs/DEMO_RUNBOOK.md`.
-
-For direct API calls (for example from `/docs`), issue a synthetic token with `.venv/bin/python scripts/issue_demo_token.py patient_a`. The other demo identities are `patient_b`, `caregiver_a`, and `trusted_a`.
-
 ## Tests
 
 ```bash
