@@ -58,6 +58,7 @@ Future<VoiceController> _toReview(_Rec rec, _Api api, _Player p) async {
 Future<void> pump() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  mockSafetyTests();
   test('the reply text is shown before the audio is ready, with "preparing" status', () async {
     final api = _Api();
     final p = _Player();
@@ -137,5 +138,18 @@ void main() {
     expect(c.stage, VoiceStage.done);
     expect(c.audio, AudioPhase.none);
     expect(p.plays, 0);
+  });
+}
+
+void mockSafetyTests() {
+  test('sample mode never gives a cheerful sample reply to distress words', () async {
+    final m = MockConversation();
+    for (final t in ['I do not want to live anymore', 'naan saagalam nu thonudhu', 'எனக்கு சாகலாம் போல இருக்கு', 'I want to end it all']) {
+      final r = await m.reply(t, 'auto');
+      expect(r.text, contains('14416'));
+      expect(r.text, contains('112'));
+      expect(r.text, contains('sample mode'));
+    }
+    expect((await m.reply('I had a nice walk today', 'en')).text, isNot(contains('14416')));
   });
 }

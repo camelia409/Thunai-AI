@@ -82,9 +82,25 @@ abstract class StartNotifier {
 const maxRecording = Duration(seconds: 28);
 
 class MockConversation implements ConversationPort {
+  /// Sample mode has no safety layer. For words that suggest the person may be in danger it must not give a
+  /// cheerful sample reply: it says so plainly and points to the helplines. Deliberately broad, never a
+  /// substitute for the live safety check.
+  static final _distress = RegExp(
+      r"(suicid|kill myself|end my life|end it all|want to die|wanna die|don'?t want to live|do not want to live|"
+      r"not worth living|better off without me|never wake up|saag|saav|sethu|uyir vendam|thookku|"
+      r"சாக|சாவ|செத்|உயிர|தற்கொலை|வாழ பிடிக்க|வாழ விருப்பம்)",
+      caseSensitive: false);
+
   @override
-  Future<Reply> reply(String text, String language) async =>
-      Reply("Thank you for telling me. I'm here with you.", 'en');
+  Future<Reply> reply(String text, String language) async {
+    if (_distress.hasMatch(text)) {
+      return const Reply(
+          'This is sample mode, not a live reply. If you are thinking of ending your life, please call '
+          'Tele-MANAS on 14416 (free, any hour) or 112 now, and tell someone you trust.',
+          'en');
+    }
+    return Reply("Thank you for telling me. I'm here with you.", 'en');
+  }
 }
 
 class MockRecorder implements RecorderPort {
