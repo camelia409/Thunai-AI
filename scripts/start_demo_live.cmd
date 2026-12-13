@@ -24,6 +24,11 @@ if not exist ".env" (
 
 REM --- Explicit live configuration (shell values win over .env; .env supplies only the keys) ---
 set "THUNAI_ENV=demo"
+REM Local launch sessions: the app opens Voice and Support with no typed token. The operator picks which roles
+REM exist for this run (default both). Loopback requests only; synthetic identities; short-lived. Set
+REM THUNAI_LOCAL_ROLES=patient (or caregiver) before running this script to allow only one.
+set "THUNAI_LOCAL_SESSIONS=%THUNAI_LOCAL_ROLES%"
+if "%THUNAI_LOCAL_SESSIONS%"=="" set "THUNAI_LOCAL_SESSIONS=patient,caregiver"
 set "MOCK_MODE=false"
 set "THUNAI_MOCK_MODE=false"
 REM Language routing (A08): English -> Groq then Gemini; Tamil/Tanglish -> Gemini then Groq.

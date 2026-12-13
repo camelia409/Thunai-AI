@@ -243,7 +243,7 @@ void main() {
     _expectMoodHidden();
     expect(find.byType(TextField), findsOneWidget);
     expect(
-      find.text('Access was denied. Enter a valid demo token and try again.'),
+      find.text('Your session ended. Please try again.'),
       findsOneWidget,
     );
   });

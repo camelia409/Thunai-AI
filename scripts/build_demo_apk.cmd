@@ -1,15 +1,18 @@
 @echo off
 REM Thunai AI - build the COMPLETE app (lib\main.dart: Voice, dashboards, memory, legacy) as a demo APK.
-REM Usage:  scripts\build_demo_apk.cmd [backend-url] [install]
+REM Usage:  scripts\build_demo_apk.cmd [backend-url] [install] [patient|caregiver]
 REM   backend-url default http://127.0.0.1:8010 (USB with adb reverse). Hotspot: http://<laptop-hotspot-ip>:8010
 REM   install     also installs on the single connected phone (or ANDROID_SERIAL).
-REM No API keys and no tokens are built in: users type a short-lived synthetic demo token at runtime.
+REM No API keys and no tokens are built in. The app opens its own short-lived session from the local backend.
+REM The third argument is the role this build launches Support as (default patient); the backend must enable it.
 REM Debug build on purpose: it allows plain http to the laptop; release builds would block it.
 setlocal EnableExtensions
 cd /d "%~dp0.." || exit /b 1
 set "URL=%~1"
 if "%URL%"=="" set "URL=http://127.0.0.1:8010"
 set "DO_INSTALL=%~2"
+set "ROLE=%~3"
+if "%ROLE%"=="" set "ROLE=patient"
 
 where flutter >nul 2>&1 || (
   echo [blocked] flutter is not on PATH.
@@ -17,7 +20,7 @@ where flutter >nul 2>&1 || (
 )
 echo Building lib\main.dart for backend %URL% ...
 pushd frontend
-call flutter build apk --debug -t lib\main.dart --dart-define=THUNAI_API_BASE_URL=%URL%
+call flutter build apk --debug -t lib\main.dart --dart-define=THUNAI_API_BASE_URL=%URL% --dart-define=THUNAI_LAUNCH_ROLE=%ROLE%
 set "RC=%ERRORLEVEL%"
 popd
 if not "%RC%"=="0" (

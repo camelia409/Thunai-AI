@@ -6,6 +6,7 @@ shared interfaces in core/contracts and injects them via app.state.
 from fastapi import FastAPI
 
 from app.core import errors
+from app.core.auth.local_session import build_router as build_local_session_router, enabled_roles
 from app.core.auth.tokens import signing_secret
 from app.core.config import get_settings, load_env_file, support_db_path
 from app.core.guardrails.prototype import PrototypeGuardrails
@@ -46,6 +47,9 @@ def create_app() -> FastAPI:
         return {"status": "ok", "service": "thunai-ai", "version": settings.version,
                 "mock_mode": settings.mock_mode}
 
+    local_roles = enabled_roles()  # off unless the launcher enabled it in a demo environment
+    if local_roles:
+        app.include_router(build_local_session_router(local_roles))
     app.include_router(conversation_router)
     app.include_router(voice_router)
     app.include_router(support_router)

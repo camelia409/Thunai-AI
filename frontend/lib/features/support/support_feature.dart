@@ -10,10 +10,16 @@ import 'support_api.dart';
 enum _MemoryDeletion { deleted, unconfirmed }
 
 class SupportFeature extends StatefulWidget {
-  const SupportFeature({super.key, this.sendRequest});
+  const SupportFeature({super.key, this.sendRequest, this.initialToken, this.onSessionEnded});
   static const route = '/support';
 
   final SupportRequest? sendRequest;
+
+  /// Live app: the shared session's token. The dashboard opens at once and no token is asked for.
+  final String? initialToken;
+
+  /// Live app: called when the session ended (expired or refused) so the app can ask for a new one.
+  final VoidCallback? onSessionEnded;
 
   @override
   State<SupportFeature> createState() => _SupportFeatureState();
@@ -47,6 +53,8 @@ class _SupportFeatureState extends State<SupportFeature> {
         _refresh();
       }
     });
+    final token = widget.initialToken;
+    if (token != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connectWith(token));
   }
 
   @override
@@ -77,8 +85,9 @@ class _SupportFeatureState extends State<SupportFeature> {
 
   bool _isCurrent(int request) => mounted && request == _requestId;
 
-  void _connect() {
-    final token = _tokenInput.text.trim();
+  void _connect() => _connectWith(_tokenInput.text.trim());
+
+  void _connectWith(String token) {
     try {
       final role = SupportRole.fromToken(token);
       _tokenInput.clear();
@@ -90,11 +99,16 @@ class _SupportFeatureState extends State<SupportFeature> {
       });
       _refresh();
     } on FormatException {
-      setState(() => _error = 'Enter a valid patient or caregiver demo token.');
+      setState(() => _error = 'Enter a valid patient or caregiver access token.');
     }
   }
 
   void _disconnect([String? error]) {
+    final ended = widget.onSessionEnded;
+    if (ended != null && error != null) {
+      ended(); // live app: the shared session is renewed (or Retry is shown) outside this screen
+      return;
+    }
     ++_requestId;
     setState(() {
       _api = null;
@@ -151,7 +165,7 @@ class _SupportFeatureState extends State<SupportFeature> {
         });
       } else if (error.status == 401 || error.status == 403) {
         _disconnect(
-          'Access was denied. Enter a valid demo token and try again.',
+          'Your session ended. Please try again.',
         );
       } else {
         _refreshFailed();
@@ -193,7 +207,7 @@ class _SupportFeatureState extends State<SupportFeature> {
       if (!_isCurrent(request)) return;
       if (error.status == 401 || error.status == 403) {
         _disconnect(
-          'Access was denied. Enter a valid demo token and try again.',
+          'Your session ended. Please try again.',
         );
       } else {
         _consentChangeFailed(option);
@@ -260,7 +274,7 @@ class _SupportFeatureState extends State<SupportFeature> {
       if (!_isCurrent(request)) return;
       if (error case SupportApiError(status: 401 || 403)) {
         _disconnect(
-          'Access was denied. Enter a valid demo token and try again.',
+          'Your session ended. Please try again.',
         );
         return;
       }
@@ -278,7 +292,7 @@ class _SupportFeatureState extends State<SupportFeature> {
           error is SupportApiError &&
           (error.status == 401 || error.status == 403)) {
         _disconnect(
-          'Access was denied. Enter a valid demo token and try again.',
+          'Your session ended. Please try again.',
         );
       }
       // Keep the verified deletion result, or leave memory unavailable after a failure.
@@ -303,7 +317,9 @@ class _SupportFeatureState extends State<SupportFeature> {
               onPressed: _busy ? null : () => _refresh(clear: true),
               icon: const Icon(Icons.refresh),
             ),
-            if (compactActions)
+            if (widget.initialToken != null)
+              const SizedBox.shrink() // live app: there is no manual sign-in, so nothing to sign out of
+            else if (compactActions)
               IconButton(
                 tooltip: 'Sign out',
                 onPressed: () => _disconnect(),
@@ -344,7 +360,7 @@ class _SupportFeatureState extends State<SupportFeature> {
                 Text('Mood dashboard', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
                 const Text(
-                  'Use a patient or caregiver demo token to view mood observations.',
+                  'Use a patient or caregiver access token to view mood observations.',
                 ),
                 const SizedBox(height: 24),
                 TextField(
@@ -355,7 +371,7 @@ class _SupportFeatureState extends State<SupportFeature> {
                   textInputAction: TextInputAction.go,
                   onSubmitted: (_) => _connect(),
                   decoration: const InputDecoration(
-                    labelText: 'Demo access token',
+                    labelText: 'Access token',
                     border: OutlineInputBorder(),
                     prefixIcon: Icon(Icons.lock_outline),
                   ),

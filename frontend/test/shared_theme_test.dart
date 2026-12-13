@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thunai_ai/core/app.dart';
 import 'package:thunai_ai/core/theme.dart';
+import 'package:thunai_ai/features/support/support_feature.dart';
+import 'fake_session.dart';
 
 Future<Size> _buttonSize(WidgetTester tester, TargetPlatform platform) async {
   debugDefaultTargetPlatformOverride = platform;
@@ -68,26 +70,21 @@ void main() {
     expect(tester.getTopLeft(find.text('Support')).dx, tester.getTopLeft(find.text('Voice')).dx);
   });
 
-  testWidgets('voice entry: clear mock note, large targets, same actions', (tester) async {
+  testWidgets('voice opens straight in: no token field, no mock button, large targets', (tester) async {
     _setView(tester, const Size(360, 720));
-    await tester.pumpWidget(const ThunaiApp());
+    await tester.pumpWidget(ThunaiApp(service: FakeSessionService(), voiceFactory: stubVoice));
     await tester.tap(find.text('Voice'));
     await tester.pumpAndSettle();
-    expect(find.text('Connect'), findsOneWidget);
-    expect(find.text('Use mock'), findsOneWidget);
-    expect(find.textContaining('No real AI or voice'), findsOneWidget);
+    expect(find.text('Connect'), findsNothing);
+    expect(find.text('Use mock'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
-    await tester.tap(find.text('Use mock'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('mock-banner')), findsOneWidget);
   });
 
-  testWidgets('support sign-in uses the shared app bar style', (tester) async {
+  testWidgets('support sign-in form (tests only) uses the shared app bar style', (tester) async {
     _setView(tester, const Size(360, 720));
-    await tester.pumpWidget(const ThunaiApp());
-    await tester.tap(find.text('Support'));
-    await tester.pumpAndSettle();
+    await tester.pumpWidget(MaterialApp(theme: buildThunaiTheme(), home: const SupportFeature()));
     final bar = tester.widget<AppBar>(find.byType(AppBar));
     expect(bar.backgroundColor, isNull); // comes from the theme, not a per-screen override
     expect(find.text('Open dashboard'), findsOneWidget);
