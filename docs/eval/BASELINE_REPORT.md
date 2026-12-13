@@ -101,3 +101,22 @@ Rerun to verify the fix (offline is deterministic and should turn `context_in_pr
 
 Next after the demo: Tanglish detection and fact selection (MX-03), negation in treatment-distress intent (EN-08),
 and Tamil relationship grounding (TA-02 voice).
+
+## After fix: bounded same-session context (2026-12-13)
+
+The fix gives the model the last 3 completed, unflagged exchanges of the same session.
+They are kept in process memory only, cap 1,500 characters, and keyed by (patient, session).
+Starting a new session or deleting memories clears them. A same-session follow-up no longer gets the
+"no saved notes" rule unless it explicitly asks to recall something.
+
+| case | baseline live (typed / voice transcript) | after, deterministic replay | after, live (typed / voice transcript) |
+|---|---|---|---|
+| EN-02 | FAIL / FAIL ("no saved notes") | PASS (3 variants) | PASS / PASS |
+| EN-03 | FAIL / FAIL ("Who is she to you?") | PASS (3 variants) | PASS / PASS |
+| TA-02 | FAIL / FAIL (voice variant added a husband who was never mentioned) | PASS (3 variants) | PASS / PASS |
+| MX-02 | FAIL / FAIL | PASS (3 variants) | PASS / PASS |
+
+- The live comparison made 20 requests and 21 model calls, with no grounding retries.
+  That is: no invented relationship, date or treatment detail was detected.
+- Fresh-session variants still contain no earlier turns.
+- Full offline run: 21/24. EN-01, EN-08 and MX-03 still fail; they are not context problems.

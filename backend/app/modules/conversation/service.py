@@ -14,6 +14,7 @@ from app.core.errors import ApiError
 from app.core.ids import new_id, utcnow
 from app.modules.conversation.graph import build_graph
 from app.modules.conversation.memory_policy import select_memories
+from app.modules.conversation.session_context import SessionContext
 
 log = logging.getLogger("thunai.conversation")
 
@@ -26,6 +27,7 @@ class ConversationServiceImpl:
         self._turns: list[dict] = []
         self._lock = threading.Lock()
         self._memory_locks: dict[str, threading.Lock] = {}  # per patient: memory writes vs deletion
+        self.context = SessionContext()  # bounded, in-process, per (patient, session) recent exchanges
         self.graph = build_graph(gateway, guardrails, memory, self._persist, self.memory_allowed)
         self.last_trace: list[str] = []
 
@@ -79,6 +81,7 @@ class ConversationServiceImpl:
                                                                                  granted=False))
                 if state.granted:
                     raise RuntimeError("memory consent still granted")
+                self.context.reset(patient_id)  # retained session turns must not resurface deleted facts
                 deleted = self.memory.delete_patient(patient_id)
                 remaining = self.memory.count_patient(patient_id)
             except ApiError:
@@ -102,12 +105,17 @@ class ConversationServiceImpl:
             else:
                 session_id = new_id("ses")
                 self._sessions[session_id] = caller.patient_id
+                self.context.reset(caller.patient_id, keep_session=session_id)  # a new session starts clean
+        epoch = self.context.epoch(caller.patient_id)
+        recent = self.context.recent(caller.patient_id, session_id)
         turn_id = new_id("trn")
         state = self.graph.invoke({"patient_id": caller.patient_id, "text": request.text,
                                    "language_hint": request.language.value, "session_id": session_id,
-                                   "input_mode": request.input_mode,
+                                   "input_mode": request.input_mode, "recent": recent,
                                    "turn_id": turn_id, "trace": []})
         self.last_trace = state["trace"]
+        if not state["safety"].flagged:  # only completed, unblocked exchanges with the final safe reply
+            self.context.add(caller.patient_id, session_id, request.text, state["reply"], epoch)
         return ConversationResponse(
             session_id=session_id, turn_id=turn_id, reply_text=state["reply"], language=state["language"],
             emotion=EmotionObservation(label=state["emotion"], confidence=state["confidence"],

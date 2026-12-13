@@ -34,6 +34,11 @@ def is_memory_question(text: str) -> bool:
     return is_question_like(text) or bool(_RECALL.search(text or ""))
 
 
+def is_explicit_recall(text: str) -> bool:
+    """Explicitly asks to recall something saved from before ("do you remember", "nyabagam irukka")."""
+    return bool(_RECALL.search(text or ""))
+
+
 def names_in(text: str) -> set[str]:
     """Person names: capitalised Latin words (not question words, days or months), plus the word that
     follows a relationship term in any script ("my daughter Meera", "என் மகள் மீனா", "en magal meera")."""

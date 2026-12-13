@@ -13,7 +13,7 @@ from langgraph.graph import END, START, StateGraph
 from app.core.contracts.schemas import Language, ResolvedLanguage
 from app.modules.conversation.emotion import observe
 from app.modules.conversation.language import detect_language
-from app.modules.conversation.retrieval import is_memory_question, retrieve
+from app.modules.conversation.retrieval import is_explicit_recall, is_memory_question, retrieve
 from app.modules.conversation.understanding import (CARE_TEAM_NUDGE, CARE_TEAM_SUGGESTION, CLARIFY, CORRECTION,
                                                      GROUNDED_FALLBACK, SAFETY_CHECK_IN, SAFETY_CHECK_MENTION,
                                                      SELF_CRITICISM, TREATMENT_DISTRESS, classify_intent,
@@ -34,6 +34,7 @@ class ConvState(TypedDict, total=False):
     language: ResolvedLanguage
     safety: Any
     memories: list[str]
+    recent: list[tuple[str, str]]  # (speaker, text) earlier in THIS session, oldest first
     emotion: str
     confidence: float
     intent: str
@@ -78,12 +79,17 @@ def build_graph(gateway, guardrails, memory, persist_fn, memory_allowed=lambda _
 
     def n_generate(s):
         # A05: the patient's words and consented memories are the only evidence about their people.
-        evidence = [s["text"], *s["memories"]]
+        # Earlier turns of THIS session count as evidence too, but only what the patient said (not our replies).
+        recent = list(s.get("recent") or [])
+        evidence = [s["text"], *s["memories"], *(t for who, t in recent if who == "patient")]
         lang = s["language"].value
         script = reply_script(lang, s["text"], s.get("input_mode", "text"))
+        # A same-session follow-up ("what if it is bad news?") is not a saved-memory question unless it
+        # explicitly asks to recall ("do you remember...", "nyabagam irukka").
+        memory_q = is_explicit_recall(s["text"]) if recent else is_memory_question(s["text"])
         ctx = {"emotion": s["emotion"], "memory": s["memories"], "intent": s.get("intent", "everyday"),
                "people": sorted(relations_in(s["text"])), "script": script,
-               "memory_question": is_memory_question(s["text"])}
+               "memory_question": memory_q, "recent": recent}
         messages = [{"role": "user", "content": s["text"], "context": ctx}]
         reply = gateway.generate(system=SYSTEM_PROMPT, language=s["language"], messages=messages)
         trace = [*s.get("trace", []), "generate"]
