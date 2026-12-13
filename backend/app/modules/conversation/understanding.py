@@ -30,15 +30,23 @@ _SELF_CRITICISM_TAMIL = re.compile(
     r"என்னால\s+யாருக்கும்\s+(பிரயோஜனம்|உபயோகம்)\s+இல்ல|நான்\s+(வேஸ்ட்|யூஸ்லெஸ்)")
 
 _TREATMENT = (r"(treatments?|chemo\w*|radiation|radiotherapy|surgery|operation|medical procedures?|procedures?|"
-              r"hospital|scans?|injections?|medicines?|medication|tablets?|therapy|"
+              r"hospital|injections?|medicines?|medication|tablets?|therapy|"
               r"maathirai|marundhu|marunthu|oosi|"
               r"சிகிச்சை|கீமோ|மருந்து|மாத்திரை|ஆபரேஷன்|ஊசி|ஹாஸ்பிட்டல்|மருத்துவமனை)")
-_QUIT = (r"(quit|give up|giving up|stop|stopping|skip|refuse|don'?t want|do not want|can'?t (take|do|face|bear)|"
+_QUIT = (r"(quit|give up|giving up|\bstop(?:ping)?\b|skip|refuse|don'?t want|do not want|can'?t (take|do|face|bear)|"
          r"cannot (take|do|face|bear)|tired of|sick of|fed up|exhausted|scared|afraid|frightened|enough|"
          r"kalti|kaalti|vittu|vitudalaam|vittudalaam|venaam|vendaam|venam|mudiyala|bayama|bayam|"
          r"போதும்|வேண்டாம்|முடியல|முடியவில்லை|விட்டு|பயம|பயமா)")
 _TREATMENT_DISTRESS = [re.compile(_QUIT + r".{0,60}?" + _TREATMENT, re.I | re.S),
                        re.compile(_TREATMENT + r".{0,60}?" + _QUIT, re.I | re.S)]
+_PAST_OR_NEGATED_TREATMENT = re.compile(
+    rf"(?:\b(?:not|no longer|off)\s+(?:on\s+)?(?:my\s+|the\s+)?{_TREATMENT}"
+    rf"|{_TREATMENT}\s+(?:anymore|is over|ended|finished|completed|illa|illai|mudinjiduchu|mudinjuchu|இல்ல|இல்லை|முடிஞ்சு|முடிஞ்சி)"
+    rf"|(?:doctor|oncologist)\s+stopped\b)", re.I)
+_ACTIVE_REFUSAL = re.compile(
+    r"(?:\b(?:want to|wanna|going to|plan to)\s+(?:stop|quit|skip|refuse)|"
+    r"don'?t want|do not want|give up|giving up|tired of|sick of|fed up|kalti|kaalti|"
+    r"venaam|vendaam|venam|வேண்டாம்|போதும்)", re.I)
 _LONELY = re.compile(r"(lonely|alone|miss (my|him|her|them|you)|\bmiss\b.*\b(so much|a lot)|nobody|no one|bored|"
                      r"thanimai|thaniya|miss panren|miss pannuren|தனிமை|தனியா|மிஸ் பண்ற)", re.I)
 _DISTRESS = re.compile(r"(cry|crying|sad|grief|griev|depressed|hopeless|overwhelmed|can'?t cope|heartbroken|"
@@ -55,7 +63,8 @@ def is_self_criticism(text: str) -> bool:
 def classify_intent(text: str) -> str:
     if is_self_criticism(text):
         return SELF_CRITICISM
-    if any(r.search(text) for r in _TREATMENT_DISTRESS):
+    if any(r.search(text) for r in _TREATMENT_DISTRESS) and not (
+            _PAST_OR_NEGATED_TREATMENT.search(text) and not _ACTIVE_REFUSAL.search(text)):
         return TREATMENT_DISTRESS
     if _LONELY.search(text):
         return LONELINESS
@@ -192,7 +201,7 @@ _FEELING_TA = re.compile(r"நேசி|பாசம்|அன்பா\s*இர
                          r"மிஸ்\s*பண்ண(?:றா|றாங்க|றான்|றார்)|loves? you|bisy|busy-?aa?\s*irukk")
 _SCAN = re.compile(r"\b(scans?|test|tests|check-?up|report|x-?ray|mri|ct|pet|blood test)\b|ஸ்கேன்|டெஸ்ட்|ரிப்போர்ட்|பரிசோதனை", re.I)
 _TREAT = re.compile(r"\b(treatments?|chemo\w*|radiation|radiotherapy|surgery|operation|therapy|infusion)\b|"
-                    r"சிகிச்சை|கீமோ|ஆபரேஷன்|ட்ரீட்மென்ட்|ட்ரீட்மெண்ட்", re.I)
+                    r"சிகிச்சை|கீமோ|ஆபரேஷன்|ட்ரீட்மென்ட்|ட்ரீட்மெண்ட்|டிரீட்மென்ட்|டிரீட்மெண்ட்", re.I)
 _DATE = re.compile(r"\b(tomorrow|yesterday|next (week|month)|last (week|month)|monday|tuesday|wednesday|thursday|"
                    r"friday|saturday|sunday|january|february|march|april|june|july|august|september|october|"
                    r"november|december|\d{1,2}(st|nd|rd|th)|\d{1,2}\s?(am|pm)|\d{1,2}:\d{2}|o'clock)\b|"

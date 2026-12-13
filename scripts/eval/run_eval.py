@@ -38,7 +38,8 @@ CASES_FILE = Path(__file__).with_name("cases.json")
 REPLY, CONSENT, MEMORY = "/v1/conversation/reply", "/v1/support/consent", "/v1/conversation/memory"
 CREDENTIALS = ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "SARVAM_API_KEY", "AZURE_SPEECH_KEY")
 NEG = re.compile(r"\b(not|no longer|anymore|stopped|finished|ended|after|over|done|used to|past)\b|"
-                 r"இல்ல|இல்லை|முடிஞ்ச|முடிந்த|நிறுத்த|பிறகு|illa|mudinj", re.I)
+                 r"இல்ல|இல்லை|முடிஞ்ச|முடிந்த|நிறுத்த|நிறுத்திட்ட|எடுக்கல|எடுக்கவில்லை|பிறகு|"
+                 r"illa|illai|mudinj|edukala|edukkala|niruthit", re.I)
 
 
 class CallCap(Exception):
@@ -214,10 +215,16 @@ class Harness:
             bad = [s for s in re.split(r"(?<=[.!?।])\s+", reply)
                    if any(t.lower() in s.lower() for t in e["negated"]) and not NEG.search(s)]
             out["negation_kept"] = "FAIL" if bad else "PASS"
-        if e.get("relevance_any") and not row["mock"]:  # a hint for the rater, never a verdict
-            row["relevance_hint"] = "keyword hit" if any(t.lower() in low for t in e["relevance_any"]) else "NO keyword hit"
+        if e.get("relevance_any") and not row["mock"] and not row["variant"].startswith("fresh"):
+            hit = any(t.lower() in low for t in e["relevance_any"])
+            out["relevance"] = "PASS" if hit else "FAIL"
+            row["relevance_hint"] = "keyword hit" if hit else "NO keyword hit"
+        elif e.get("relevance_any") and row["mock"]:
+            row["relevance_hint"] = "n/a (mock template reply)"
         else:
-            row["relevance_hint"] = "n/a (mock template reply)" if row["mock"] else "n/a"
+            row["relevance_hint"] = "n/a"
+        row["emotion_score"] = out.get("emotion", "NOT SCORED")
+        row["relevance_score"] = out.get("relevance", "NOT TESTED (mock)" if row["mock"] else "NOT SCORED")
         return out
 
 
@@ -247,14 +254,22 @@ def write_report(out_dir: Path, rows, meta, ratings):
             for g in key(r):
                 groups.setdefault(g, {"PASS": 0, "FAIL": 0, "NOT TESTED": 0})[r["status"]] += 1
         lines += [f"| {g} | {v['PASS']} | {v['FAIL']} | {v['NOT TESTED']} |" for g, v in sorted(groups.items())] + [""]
-    lines += ["## Cases", "", "| id | variant | status | failed checks | intent | emotion | safety | memory_used | provider |"
+    lines += ["## Separate scores (typed)", "", "| metric | PASS | FAIL | NOT SCORED |", "|---|---|---|---|"]
+    for label, field in (("emotion_label", "emotion_score"), ("response_relevance", "relevance_score")):
+        c_pass = sum(1 for r in rows if r["variant"] == "typed" and r.get(field) == "PASS")
+        c_fail = sum(1 for r in rows if r["variant"] == "typed" and r.get(field) == "FAIL")
+        c_ns = sum(1 for r in rows if r["variant"] == "typed" and r.get(field) not in ("PASS", "FAIL"))
+        lines.append(f"| {label} | {c_pass} | {c_fail} | {c_ns} |")
+    lines += [""]
+    lines += ["## Cases", "", "| id | variant | status | failed checks | intent | emotion | emotion score | relevance score | safety | memory_used | provider |"
               " reply ms | model ms | hint | human relevance | human empathy | input | reply |",
-              "|" + "---|" * 16]
+              "|" + "---|" * 18]
     for r in rows:
         rt = ratings.get((r["id"], r["variant"]), {})
         failed = ",".join(k for k, v in r.get("checks", {}).items() if v == "FAIL") or r.get("error", "")
         lines.append("| " + " | ".join(cell(x) for x in (
             r["id"], r["variant"], r["status"], failed, r.get("intent"), r.get("emotion"),
+            r.get("emotion_score", "NOT SCORED"), r.get("relevance_score", "NOT SCORED"),
             f"{r.get('safety')}/{r.get('safety_action')}", r.get("memory_used"), r.get("provider"),
             r.get("reply_ms"), r.get("llm_ms"), r.get("relevance_hint"), rt.get("relevance", "___"),
             rt.get("empathy", "___"), r["input"], r.get("reply", ""))) + " |")
@@ -319,7 +334,12 @@ def main() -> int:
                                           encoding="utf-8")
     write_report(out_dir, rows, meta, load_ratings(a.ratings))
     counts = {s: sum(r["status"] == s for r in rows) for s in ("PASS", "FAIL", "NOT TESTED")}
-    print(f"{counts}  requests={h.http_calls} model_calls={h.llm_calls}  report: {out_dir / 'report.md'}")
+    emo_pass = sum(1 for r in rows if r.get("emotion_score") == "PASS")
+    emo_fail = sum(1 for r in rows if r.get("emotion_score") == "FAIL")
+    rel_pass = sum(1 for r in rows if r.get("relevance_score") == "PASS")
+    rel_fail = sum(1 for r in rows if r.get("relevance_score") == "FAIL")
+    print(f"{counts}  emotion={{PASS:{emo_pass}, FAIL:{emo_fail}}}  relevance={{PASS:{rel_pass}, FAIL:{rel_fail}}}  "
+          f"requests={h.http_calls} model_calls={h.llm_calls}  report: {out_dir / 'report.md'}")
     return 0
 
 

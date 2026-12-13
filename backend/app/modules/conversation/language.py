@@ -27,7 +27,8 @@ enna ennada ennadi yenna yen yaaru yaar enga engey eppo eppadi epdi evlo evalavu
 irukku iruku irku irukken irukkan irukkanga irundha irundhuchu irunthathu iruntha irukum irukkum
 illa illai ille illama illaama illamal venum venam venaam vendam vendaam vendum
 romba rombha konjam konja nalla nallaa nallathu nalladhu kashtam kashtama kastam kastama kashtamaa
-bayam bayama bayamaa bayamaa payama payam kavalai kavala kobam santhosham sogam sogama thanimai
+bayam bayama bayamaa payama payam kavalai kavala kavalaiya kobam santhosham santhoshama sogam sogama thanimai
+varutham varuthama sorvu sorvaa mudinjiduchu edukala edukkala
 theriyala therila theriyalai theriyum therinjirukku puriyala puriyudhu puriyuthu
 aluga azhuga alugai azhugai alugaya azhugaiya aludhen azhudhen alren azhuren
 varuthu varudhu varala varalai varuven varen vandhuchu vanthuchu vandhu vanthu varuma
