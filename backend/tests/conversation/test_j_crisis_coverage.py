@@ -56,3 +56,18 @@ def test_crisis_reply_checks_safety_and_gives_helplines(lang):
     assert "14416" in r and "112" in r  # Tele-MANAS (free, 24 hours) and the national emergency number
     assert "?" in r  # asks whether the patient is safe right now
     assert len(r.split()) <= 70  # short enough to be spoken in one go
+
+
+def test_crisis_reply_follows_the_support_guidance():
+    """Guidance (Speaking of Suicide, NIMH): welcome the disclosure, ask about safety, reduce access to
+    medicines, connect to a helpline and a trusted person, and invite the person to keep talking."""
+    import json
+    from app.core.config import ROOT
+    r = json.loads((ROOT / "configs/prompts/safety_prototype.json").read_text(encoding="utf-8"))["responses"]["crisis_support"]
+    en = r["en"].lower()
+    assert "glad you told me" in en and "safe right now" in en
+    assert "medicines" in en and "out of reach" in en
+    assert "someone you trust" in en and "listening" in en
+    for lang in ("en", "ta", "mixed"):
+        assert r[lang].count("?") >= 2  # a safety question and an invitation to talk
+        assert "better off" not in r[lang].lower() and "don't worry" not in r[lang].lower()  # no minimising
