@@ -47,8 +47,8 @@ void main() {
     expect(find.textContaining('sample text and sample replies'), findsOneWidget);
     await _speakAndSend(t);
     expect(_banner, findsOneWidget); // review stage
-    await t.ensureVisible(find.text('Send')); // body scrolls above the banner; nothing is covered
-    await t.tap(find.text('Send'));
+    await t.ensureVisible(find.text('Send message')); // body scrolls above the banner; nothing is covered
+    await t.tap(find.text('Send message'));
     await t.pumpAndSettle();
     expect(find.text('I am here with you.'), findsOneWidget);
     expect(_banner, findsOneWidget); // after the reply
@@ -66,8 +66,8 @@ void main() {
     await _speakAndSend(t);
     expect(_banner, findsOneWidget);
     expect(find.textContaining('connected backend is in mock mode'), findsOneWidget);
-    await t.ensureVisible(find.text('Send')); // body scrolls above the banner; nothing is covered
-    await t.tap(find.text('Send'));
+    await t.ensureVisible(find.text('Send message')); // body scrolls above the banner; nothing is covered
+    await t.tap(find.text('Send message'));
     await t.pumpAndSettle();
     expect(_banner, findsOneWidget);
     expect(c.backendMock, isTrue);

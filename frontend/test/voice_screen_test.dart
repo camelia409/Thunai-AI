@@ -66,11 +66,48 @@ Future<VoiceController> _pump(WidgetTester t,
 }
 
 void main() {
+  testWidgets('record and Stop remain reachable on a small screen with larger text', (t) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final c = VoiceController(recorder: MockRecorder(), api: MockVoiceApi());
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.6)),
+        child: child!,
+      ),
+      home: VoiceScreen(controller: c),
+    ));
+    final start = find.widgetWithText(FilledButton, 'Speak');
+    expect(t.getSize(start).height, greaterThanOrEqualTo(48));
+    await t.tap(start);
+    await t.pump();
+    expect(find.widgetWithText(FilledButton, 'Stop').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('transcript editing remains usable with the keyboard open', (t) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final c = VoiceController(recorder: MockRecorder(), api: MockVoiceApi());
+    await t.pumpWidget(MaterialApp(home: VoiceScreen(controller: c)));
+    await t.tap(find.byIcon(Icons.mic));
+    await t.pump();
+    await t.tap(find.byIcon(Icons.stop));
+    await t.pumpAndSettle();
+    t.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('words')));
+    expect(find.byKey(const Key('words')).hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('tap, tap shows the transcript', (t) async {
     await _pump(t);
     await t.tap(find.byIcon(Icons.mic));
     await t.pump();
-    expect(find.text('Listening... tap again when you are done'), findsOneWidget);
+    expect(find.text('Listening... tap Stop when you are done'), findsOneWidget);
     await t.tap(find.byIcon(Icons.stop));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('words')), findsOneWidget);
@@ -85,8 +122,8 @@ void main() {
     await _speak(t);
     expect(talk.sent, isEmpty);
     await t.enterText(find.byKey(const Key('words')), 'I feel scared about my chemo.');
-    await t.ensureVisible(find.text('Send'));
-    await t.tap(find.text('Send'));
+    await t.ensureVisible(find.text('Send message'));
+    await t.tap(find.text('Send message'));
     await t.pumpAndSettle();
     expect(talk.sent, ['I feel scared about my chemo.']);
     expect(find.byKey(const Key('reply')), findsOneWidget);
@@ -104,8 +141,8 @@ void main() {
     final talk = _SpyConversation(fail: true);
     await _pump(t, talk: talk);
     await _speak(t);
-    await t.ensureVisible(find.text('Send'));
-    await t.tap(find.text('Send'));
+    await t.ensureVisible(find.text('Send message'));
+    await t.tap(find.text('Send message'));
     await t.pumpAndSettle();
     expect(find.textContaining('did not send'), findsOneWidget);
     expect(find.byKey(const Key('words')), findsOneWidget);
@@ -124,8 +161,8 @@ void main() {
       final c = VoiceController(recorder: MockRecorder(), api: MockVoiceApi(), player: player);
       await t.pumpWidget(MaterialApp(home: VoiceScreen(controller: c)));
       await _speak(t);
-      await t.ensureVisible(find.text('Send'));
-      await t.tap(find.text('Send'));
+      await t.ensureVisible(find.text('Send message'));
+      await t.tap(find.text('Send message'));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('reply')), findsOneWidget);
       expect(player.played, fail ? isEmpty : ['mock-audio-ref']);
@@ -138,8 +175,8 @@ void main() {
     final c = VoiceController(recorder: MockRecorder(), api: MockVoiceApi(), player: player);
     await t.pumpWidget(MaterialApp(home: VoiceScreen(controller: c)));
     await _speak(t);
-    await t.ensureVisible(find.text('Send'));
-    await t.tap(find.text('Send'));
+    await t.ensureVisible(find.text('Send message'));
+    await t.tap(find.text('Send message'));
     await t.pumpAndSettle();
     final before = player.stops;
     await t.ensureVisible(find.text('Stop'));
@@ -176,7 +213,7 @@ void main() {
     expect(find.textContaining('microphone is blocked'), findsOneWidget);
     await t.tap(find.byIcon(Icons.refresh));
     await t.pump();
-    expect(find.text('Tap the circle and speak'), findsOneWidget);
+    expect(find.text('Tap Speak and talk'), findsOneWidget);
   });
 
   testWidgets('silence does not crash and offers a retry', (t) async {

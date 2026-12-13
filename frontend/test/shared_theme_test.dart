@@ -45,7 +45,7 @@ void main() {
   testWidgets('home is a single column on a phone', (tester) async {
     _setView(tester, const Size(360, 720));
     await tester.pumpWidget(const ThunaiApp());
-    final voice = tester.getTopLeft(find.text('Voice'));
+    final voice = tester.getTopLeft(find.text('Home'));
     final support = tester.getTopLeft(find.text('Support'));
     expect(support.dx, voice.dx);
     expect(support.dy, greaterThan(voice.dy));
@@ -53,13 +53,14 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
   });
 
-  testWidgets('home uses two columns on a wide web window', (tester) async {
+  testWidgets('home keeps a readable single column on a wide web window', (tester) async {
     _setView(tester, const Size(1280, 900));
     await tester.pumpWidget(const ThunaiApp());
-    final voice = tester.getTopLeft(find.text('Voice'));
+    final voice = tester.getTopLeft(find.text('Home'));
     final support = tester.getTopLeft(find.text('Support'));
-    expect(support.dy, voice.dy);
-    expect(support.dx, greaterThan(voice.dx));
+    expect(support.dy, greaterThan(voice.dy));
+    expect(support.dx, voice.dx);
+    expect(tester.getSize(find.byType(FilledButton).first).width, lessThanOrEqualTo(Space.contentMaxWidth));
   });
 
   testWidgets('home stays single column with large system text', (tester) async {
@@ -67,13 +68,25 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(const ThunaiApp());
-    expect(tester.getTopLeft(find.text('Support')).dx, tester.getTopLeft(find.text('Voice')).dx);
+    expect(tester.getTopLeft(find.text('Support')).dx, tester.getTopLeft(find.text('Home')).dx);
+  });
+
+  testWidgets('appointment action appears only when Abi supplies the route callback', (tester) async {
+    await tester.pumpWidget(const ThunaiApp());
+    expect(find.text('Prepare for appointment'), findsNothing);
+
+    var opened = 0;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(ThunaiApp(onPrepareAppointment: () => opened++));
+    expect(find.text('Prepare for appointment'), findsOneWidget);
+    await tester.tap(find.text('Prepare for appointment'));
+    expect(opened, 1);
   });
 
   testWidgets('voice opens straight in: no token field, no mock button, large targets', (tester) async {
     _setView(tester, const Size(360, 720));
     await tester.pumpWidget(ThunaiApp(service: FakeSessionService(), voiceFactory: stubVoice));
-    await tester.tap(find.text('Voice'));
+    await tester.tap(find.text('Talk to Thunai'));
     await tester.pumpAndSettle();
     expect(find.text('Connect'), findsNothing);
     expect(find.text('Use mock'), findsNothing);

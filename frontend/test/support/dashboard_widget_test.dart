@@ -28,9 +28,9 @@ void main() {
       );
       final scrollable = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(sharing, 100, scrollable: scrollable);
-      expect(find.text('Mood sharing is on.'), findsOneWidget);
+      expect(find.text('Mood sharing is ON.'), findsOneWidget);
       await tester.scrollUntilVisible(memory, 100, scrollable: scrollable);
-      expect(find.text('Memory is off.'), findsOneWidget);
+      expect(find.text('Memory is OFF.'), findsOneWidget);
       expect(tester.getSize(memory).width, tester.getSize(sharing).width);
       expect(tester.getSize(memory).height, greaterThanOrEqualTo(48));
 
@@ -54,7 +54,7 @@ void main() {
     final server = _DashboardServer()..moodSharing = true;
     await _openDashboard(tester, server, size: const Size(1440, 900));
     final trend = find.ancestor(
-      of: find.text('Mood trend'),
+      of: find.text('Mood Observation Intensity'),
       matching: find.byType(Card),
     );
     expect(tester.getSize(trend).width, lessThanOrEqualTo(960));
@@ -63,7 +63,9 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('The 1–5 scale measures how strong each observation was.'),
+      find.text(
+        'Higher means stronger, not better. Observations are non-clinical.',
+      ),
       findsOneWidget,
     );
 
@@ -242,10 +244,7 @@ void main() {
     await _poll(tester);
     _expectMoodHidden();
     expect(find.byType(TextField), findsOneWidget);
-    expect(
-      find.text('Your session ended. Please try again.'),
-      findsOneWidget,
-    );
+    expect(find.text('Your session ended. Please try again.'), findsOneWidget);
   });
 
   testWidgets(
@@ -269,7 +268,7 @@ void main() {
         findsOneWidget,
       );
       expect(tester.widget<SwitchListTile>(memory).onChanged, isNull);
-      expect(find.text('Mood sharing is on.'), findsOneWidget);
+      expect(find.text('Mood sharing is ON.'), findsOneWidget);
 
       await _refresh(tester);
       final restored = tester.widget<SwitchListTile>(memory);
@@ -343,13 +342,13 @@ Future<void> _refresh(WidgetTester tester) async {
 }
 
 void _expectMoodVisible() {
-  expect(find.text('Mood trend'), findsOneWidget);
-  expect(find.text('Recent observations'), findsOneWidget);
+  expect(find.text('Mood Observation Intensity'), findsOneWidget);
+  expect(find.text('Latest observation'), findsOneWidget);
   expect(find.text('Calm'), findsOneWidget);
 }
 
 void _expectMoodHidden() {
-  expect(find.text('Mood trend'), findsNothing);
+  expect(find.text('Mood Observation Intensity'), findsNothing);
   expect(find.text('Recent observations'), findsNothing);
   expect(find.text('Calm'), findsNothing);
 }

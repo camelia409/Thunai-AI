@@ -34,8 +34,8 @@ Future<void> _voiceTurn(WidgetTester t, FakeNotesApi notes, {String? draft = _dr
   await t.pump();
   await t.tap(find.byIcon(Icons.stop));
   await t.pumpAndSettle();
-  await t.ensureVisible(find.text('Send'));
-  await t.tap(find.text('Send'));
+  await t.ensureVisible(find.text('Send message'));
+  await t.tap(find.text('Send message'));
   await t.pumpAndSettle();
 }
 

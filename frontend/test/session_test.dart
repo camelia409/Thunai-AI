@@ -122,7 +122,7 @@ void main() {
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Open dashboard'), findsNothing);
       expect(find.text('Sign out'), findsNothing);
-      expect(find.text('Mood sharing is on.'), findsWidgets);
+      expect(find.text('Mood sharing is ON.'), findsWidgets);
     });
 
     testWidgets('a caregiver launch opens as the caregiver', (t) async {

@@ -32,7 +32,7 @@ class MoodTrend extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                'Mood trend',
+                'Mood Observation Intensity',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -49,7 +49,7 @@ class MoodTrend extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               const Text(
-                'The 1–5 scale measures how strong each observation was.',
+                'Higher means stronger, not better. Observations are non-clinical.',
               ),
               const SizedBox(height: 20),
               Semantics(
@@ -103,15 +103,15 @@ class MoodTrend extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            Text(
-              chronological.any((item) => item.isUnknown)
-                  ? 'Unknown moods are omitted. Observations are non-clinical.'
-                  : 'Observations are non-clinical.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
+            if (chronological.any((item) => item.isUnknown)) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Unknown moods are omitted.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -199,11 +199,12 @@ class MoodObservationTile extends StatelessWidget {
         : 'Conversation inference';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Card.outlined(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: colors.surface,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -217,22 +218,10 @@ class MoodObservationTile extends StatelessWidget {
                   style: theme.textTheme.titleMedium,
                 ),
                 if (!observation.isUnknown)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.secondaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        'Intensity ${observation.intensity} of 5',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: colors.onSecondaryContainer,
-                        ),
-                      ),
+                  Text(
+                    'Intensity ${observation.intensity} of 5',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
               ],

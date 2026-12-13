@@ -4,6 +4,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme.dart';
+import '../../shared/widgets.dart';
 import 'legacy_api.dart';
 import 'legacy_feature.dart';
 import 'mood_trend.dart';
@@ -12,7 +14,12 @@ import 'support_api.dart';
 enum _MemoryDeletion { deleted, unconfirmed }
 
 class SupportFeature extends StatefulWidget {
-  const SupportFeature({super.key, this.sendRequest, this.initialToken, this.onSessionEnded});
+  const SupportFeature({
+    super.key,
+    this.sendRequest,
+    this.initialToken,
+    this.onSessionEnded,
+  });
   static const route = '/support';
 
   final SupportRequest? sendRequest;
@@ -56,7 +63,9 @@ class _SupportFeatureState extends State<SupportFeature> {
       }
     });
     final token = widget.initialToken;
-    if (token != null) WidgetsBinding.instance.addPostFrameCallback((_) => _connectWith(token));
+    if (token != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _connectWith(token));
+    }
   }
 
   @override
@@ -101,7 +110,9 @@ class _SupportFeatureState extends State<SupportFeature> {
       });
       _refresh();
     } on FormatException {
-      setState(() => _error = 'Enter a valid patient or caregiver access token.');
+      setState(
+        () => _error = 'Enter a valid patient or caregiver access token.',
+      );
     }
   }
 
@@ -166,9 +177,7 @@ class _SupportFeatureState extends State<SupportFeature> {
           _error = null;
         });
       } else if (error.status == 401 || error.status == 403) {
-        _disconnect(
-          'Your session ended. Please try again.',
-        );
+        _disconnect('Your session ended. Please try again.');
       } else {
         _refreshFailed();
       }
@@ -208,9 +217,7 @@ class _SupportFeatureState extends State<SupportFeature> {
     } on SupportApiError catch (error) {
       if (!_isCurrent(request)) return;
       if (error.status == 401 || error.status == 403) {
-        _disconnect(
-          'Your session ended. Please try again.',
-        );
+        _disconnect('Your session ended. Please try again.');
       } else {
         _consentChangeFailed(option);
       }
@@ -275,9 +282,7 @@ class _SupportFeatureState extends State<SupportFeature> {
     } catch (error) {
       if (!_isCurrent(request)) return;
       if (error case SupportApiError(status: 401 || 403)) {
-        _disconnect(
-          'Your session ended. Please try again.',
-        );
+        _disconnect('Your session ended. Please try again.');
         return;
       }
       setState(() {
@@ -293,9 +298,7 @@ class _SupportFeatureState extends State<SupportFeature> {
       if (_isCurrent(request) &&
           error is SupportApiError &&
           (error.status == 401 || error.status == 403)) {
-        _disconnect(
-          'Your session ended. Please try again.',
-        );
+        _disconnect('Your session ended. Please try again.');
       }
       // Keep the verified deletion result, or leave memory unavailable after a failure.
     } finally {
@@ -402,95 +405,90 @@ class _SupportFeatureState extends State<SupportFeature> {
   }
 
   Widget _dashboard(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final sharing = _sharing;
     final canView = !_isCaregiver || sharing == true;
     final hasMood = canView && _observations.isNotEmpty;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+      padding: const EdgeInsets.fromLTRB(
+        Space.md,
+        Space.md,
+        Space.md,
+        Space.xl,
+      ),
       children: [
-        _card(
-          context,
-          color: colors.primaryContainer,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _isCaregiver ? 'Caregiver view' : 'Patient view',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Semantics(
-                header: true,
-                child: Text(
-                  'Mood dashboard',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onPrimaryContainer,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _isCaregiver
-                    ? 'Review the mood observations your patient has shared.'
-                    : 'Review your mood and choose what Thunai saves or shares.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onPrimaryContainer,
-                ),
-              ),
-            ],
-          ),
+        PageHeader(
+          title: _isCaregiver ? 'Caregiver view' : 'Your support',
+          subtitle: _isCaregiver ? 'Mood observations shared with you.' : null,
         ),
         if (_error case final message?) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: Space.md),
           _errorText(context, message),
         ],
         if (!_isCaregiver) ...[
-          const SizedBox(height: 24),
-          _heading(context, 'Your privacy settings'),
-          const SizedBox(height: 12),
+          const SizedBox(height: Space.lg),
           LayoutBuilder(
             builder: (context, size) {
               final sharingCard = _sharingPanel(context, sharing);
               final memoryCard = _memoryPanel(context);
               final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
-              if (size.maxWidth >= 760 && !largeText) {
+              if (size.maxWidth >= Space.wideBreakpoint && !largeText) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(child: sharingCard),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: Space.lg),
                     Expanded(child: memoryCard),
                   ],
                 );
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [sharingCard, const SizedBox(height: 12), memoryCard],
+                children: [
+                  sharingCard,
+                  const SizedBox(height: Space.lg),
+                  memoryCard,
+                ],
               );
             },
           ),
         ],
+        const SizedBox(height: Space.lg),
+        if (hasMood) ...[
+          _heading(
+            context,
+            _isCaregiver ? 'Latest observation' : 'Your latest observation',
+          ),
+          const SizedBox(height: Space.sm),
+          MoodObservationTile(observation: _observations.first),
+          const SizedBox(height: Space.lg),
+          MoodTrend(observations: _observations),
+          if (_observations.length > 1) ...[
+            const SizedBox(height: Space.lg),
+            _heading(context, 'Recent observations'),
+            const SizedBox(height: Space.sm),
+            for (final observation in _observations.skip(1))
+              MoodObservationTile(observation: observation),
+          ],
+        ] else
+          _messagePanel(context),
         if (_patientSessionVerified) ...[
-          const SizedBox(height: 16),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                final api = LegacyApi(_api!.token);
-                Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(builder: (_) => LegacyFeature(api: api)),
-                );
-              },
-              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-              icon: const Icon(Icons.mic_none),
-              label: const Text('Legacy messages'),
+          const SizedBox(height: Space.lg),
+          _heading(context, 'Legacy messages'),
+          const SizedBox(height: Space.sm),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Open Legacy messages'),
+            subtitle: const Text(
+              'Recordings and simulation status. No messages are sent.',
             ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              final api = LegacyApi(_api!.token);
+              Navigator.push<void>(
+                context,
+                MaterialPageRoute(builder: (_) => LegacyFeature(api: api)),
+              );
+            },
           ),
           const SizedBox(height: 8),
           Align(
@@ -508,18 +506,6 @@ class _SupportFeatureState extends State<SupportFeature> {
               label: const Text('Notes for my next appointment'),
             ),
           ),
-        ],
-        const SizedBox(height: 24),
-        if (hasMood)
-          MoodTrend(observations: _observations)
-        else
-          _messagePanel(context),
-        if (hasMood) ...[
-          const SizedBox(height: 24),
-          _heading(context, 'Recent observations'),
-          const SizedBox(height: 12),
-          for (final observation in _observations)
-            MoodObservationTile(observation: observation),
         ],
       ],
     );
@@ -545,29 +531,28 @@ class _SupportFeatureState extends State<SupportFeature> {
   }
 
   Widget _sharingPanel(BuildContext context, bool? sharing) {
-    return _card(
-      context,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Share mood with caregiver'),
-            subtitle: Text(switch (sharing) {
-              true => 'Mood sharing is on.',
-              false => 'Mood sharing is off.',
-              null => 'Sharing status unavailable.',
-            }),
-            value: sharing ?? false,
-            onChanged: sharing == null || _busy
-                ? null
-                : (granted) =>
-                      _changeConsent(SupportConsent.moodSharing, granted),
-          ),
-          const SizedBox(height: 8),
-          const Text('You can change what your caregiver sees at any time.'),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _heading(context, 'Caregiver sharing'),
+        const SizedBox(height: Space.sm),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Share mood with caregiver'),
+          subtitle: Text(switch (sharing) {
+            true => 'Mood sharing is ON.',
+            false => 'Mood sharing is OFF.',
+            null => 'Sharing status unavailable.',
+          }),
+          value: sharing ?? false,
+          onChanged: sharing == null || _busy
+              ? null
+              : (granted) =>
+                    _changeConsent(SupportConsent.moodSharing, granted),
+        ),
+        const SizedBox(height: Space.sm),
+        const Divider(),
+      ],
     );
   }
 
@@ -576,73 +561,73 @@ class _SupportFeatureState extends State<SupportFeature> {
     final colors = theme.colorScheme;
     const option = SupportConsent.memory;
     final granted = _consent[option];
-    return _card(
-      context,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _heading(context, 'Conversation memory'),
-          const SizedBox(height: 4),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Remember conversation details'),
-            subtitle: Text(switch (granted) {
-              true => 'Memory is on.',
-              false => 'Memory is off.',
-              null => 'Memory status unavailable.',
-            }),
-            value: granted ?? false,
-            onChanged: granted == null || _busy
-                ? null
-                : (enabled) => _changeConsent(option, enabled),
-          ),
-          if (_patientSessionVerified) ...[
-            const Divider(),
-            OutlinedButton.icon(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _heading(context, 'Conversation memory'),
+        const SizedBox(height: Space.sm),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Remember conversation details'),
+          subtitle: Text(switch (granted) {
+            true => 'Memory is ON.',
+            false => 'Memory is OFF.',
+            null => 'Memory status unavailable.',
+          }),
+          value: granted ?? false,
+          onChanged: granted == null || _busy
+              ? null
+              : (enabled) => _changeConsent(option, enabled),
+        ),
+        if (_patientSessionVerified) ...[
+          const Divider(),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
               onPressed: _busy ? null : _confirmMemoryDeletion,
               style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
+                minimumSize: const Size(48, 52),
                 foregroundColor: colors.error,
               ),
               icon: const Icon(Icons.delete_outline),
               label: const Text('Delete My Memories'),
             ),
-            if (_memoryDeletion == _MemoryDeletion.deleted) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                liveRegion: true,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      granted == true
-                          ? 'Your memories were deleted.'
-                          : 'Your memories were deleted. Memory is now off.',
-                      style: TextStyle(color: colors.onPrimaryContainer),
-                    ),
+          ),
+          if (_memoryDeletion == _MemoryDeletion.deleted) ...[
+            const SizedBox(height: 12),
+            Semantics(
+              liveRegion: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    granted == true
+                        ? 'Your memories were deleted.'
+                        : 'Your memories were deleted. Memory is now off.',
+                    style: TextStyle(color: colors.onPrimaryContainer),
                   ),
                 ),
               ),
-            ],
-            if (_memoryDeletion == _MemoryDeletion.unconfirmed) ...[
-              const SizedBox(height: 12),
-              _errorText(
-                context,
-                'We couldn’t confirm deletion. Check your connection and try again.',
-              ),
-              TextButton(
-                onPressed: _busy ? null : _confirmMemoryDeletion,
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: const Text('Try again'),
-              ),
-            ],
+            ),
+          ],
+          if (_memoryDeletion == _MemoryDeletion.unconfirmed) ...[
+            const SizedBox(height: 12),
+            _errorText(
+              context,
+              'We couldn’t confirm deletion. Check your connection and try again.',
+            ),
+            TextButton(
+              onPressed: _busy ? null : _confirmMemoryDeletion,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: const Text('Try again'),
+            ),
           ],
         ],
-      ),
+      ],
     );
   }
 
@@ -669,14 +654,8 @@ class _SupportFeatureState extends State<SupportFeature> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            _isCaregiver && _sharing == false
-                ? Icons.lock_outline
-                : Icons.insights_outlined,
-          ),
-          const SizedBox(height: 12),
           _heading(context, title),
-          const SizedBox(height: 8),
+          const SizedBox(height: Space.sm),
           Text(detail),
         ],
       ),

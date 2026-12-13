@@ -158,34 +158,30 @@ class _LegacyFeatureState extends State<LegacyFeature> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
-                Card.outlined(
-                  margin: EdgeInsets.zero,
-                  color: colors.primaryContainer,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.info_outline,
-                          color: colors.onPrimaryContainer,
-                        ),
-                        const SizedBox(height: 8),
                         Semantics(
                           header: true,
                           child: Text(
                             'Simulation only',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w600,
-                              color: colors.onPrimaryContainer,
+                              color: colors.onTertiaryContainer,
                             ),
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Record a personal message and choose a trusted contact. '
-                          'Thunai never sends legacy recordings.',
-                          style: TextStyle(color: colors.onPrimaryContainer),
+                          'Recordings are never sent. You can create a draft and rehearse the workflow here.',
+                          style: TextStyle(color: colors.onTertiaryContainer),
                         ),
                       ],
                     ),
@@ -222,23 +218,20 @@ class _LegacyFeatureState extends State<LegacyFeature> {
                   ),
                 ],
                 if (!_busy && _error == null && _messages.isEmpty)
-                  Card.outlined(
-                    margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'No legacy messages yet.',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Choose New recording to save your first draft.',
-                          ),
-                        ],
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'No legacy messages yet.',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Choose New recording to save your first draft.',
+                        ),
+                      ],
                     ),
                   ),
                 for (final message in _messages) _messageCard(context, message),
@@ -263,36 +256,21 @@ class _LegacyFeatureState extends State<LegacyFeature> {
     final duration =
         '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
     final colors = theme.colorScheme;
-    return Card.outlined(
-      margin: const EdgeInsets.only(bottom: 12),
-      color: colors.surface,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.symmetric(vertical: 18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(message.title, style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: message.isDraft
-                    ? colors.secondaryContainer
-                    : colors.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                child: Text(
-                  '$status · $duration',
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: message.isDraft
-                        ? colors.onSecondaryContainer
-                        : colors.onPrimaryContainer,
-                  ),
-                ),
+            Text(
+              '$status · $duration',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colors.primary,
               ),
             ),
             const SizedBox(height: 10),

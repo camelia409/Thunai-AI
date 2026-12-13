@@ -10,7 +10,7 @@ void main() {
     final service = FakeSessionService();
     await tester.pumpWidget(ThunaiApp(service: service, voiceFactory: stubVoice));
     expect(find.text('Thunai AI'), findsOneWidget);
-    await tester.tap(find.text('Voice'));
+    await tester.tap(find.text('Talk to Thunai'));
     await tester.pumpAndSettle();
     expect(find.byType(VoiceScreen), findsOneWidget);
     expect(find.byKey(const Key('voice-token')), findsNothing);

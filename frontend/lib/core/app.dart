@@ -20,11 +20,19 @@ import 'session_gate.dart';
 import 'theme.dart';
 
 class ThunaiApp extends StatelessWidget {
-  const ThunaiApp({super.key, this.service, this.voiceFactory});
+  const ThunaiApp({
+    super.key,
+    this.service,
+    this.voiceFactory,
+    this.onPrepareAppointment,
+  });
 
   /// Tests supply a fake session service and voice controller; the running app uses the local backend.
   final SessionService? service;
   final VoiceControllerFactory? voiceFactory;
+
+  /// Abi supplies Janet's Appointment Notes route when it is registered.
+  final VoidCallback? onPrepareAppointment;
 
   @override
   Widget build(BuildContext context) {
@@ -32,8 +40,9 @@ class ThunaiApp extends StatelessWidget {
       title: 'Thunai AI',
       theme: buildThunaiTheme(),
       routes: {
-        '/': (_) => const _HomeShell(),
-        VoiceFeature.route: (_) => VoiceEntry(service: service, controllerFactory: voiceFactory),
+        '/': (_) => _HomeShell(onPrepareAppointment: onPrepareAppointment),
+        VoiceFeature.route: (_) =>
+            VoiceEntry(service: service, controllerFactory: voiceFactory),
         SupportFeature.route: (_) => SupportEntry(service: service),
       },
     );
@@ -41,58 +50,74 @@ class ThunaiApp extends StatelessWidget {
 }
 
 class _HomeShell extends StatelessWidget {
-  const _HomeShell();
+  const _HomeShell({this.onPrepareAppointment});
+
+  final VoidCallback? onPrepareAppointment;
 
   @override
   Widget build(BuildContext context) {
-    final voice = _HomeAction(
-      icon: Icons.mic,
-      title: 'Voice',
-      description: 'Talk with Thunai in Tamil, English or Tanglish. Check the words before you send.',
-      onTap: () => Navigator.pushNamed(context, VoiceFeature.route),
-    );
-    final support = _HomeAction(
-      icon: Icons.favorite_outline,
-      title: 'Support',
-      description: 'Mood dashboard, sharing and memory choices, and legacy messages.',
-      onTap: () => Navigator.pushNamed(context, SupportFeature.route),
-    );
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Thunai AI')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: Space.pageMaxWidth),
-            child: ListView(padding: const EdgeInsets.all(Space.md), children: [
-              const PageHeader(
-                  title: 'Welcome', subtitle: 'Choose what you would like to do. You can come back here any time.'),
-              const SizedBox(height: Space.lg),
-              LayoutBuilder(builder: (context, size) {
-                final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
-                if (size.maxWidth >= Space.wideBreakpoint && !largeText) {
-                  return IntrinsicHeight(
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Expanded(child: voice),
-                      const SizedBox(width: Space.md),
-                      Expanded(child: support),
-                    ]),
-                  );
-                }
-                return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [voice, const SizedBox(height: Space.md), support]);
-              }),
-            ]),
+      body: PageBody(
+        children: [
+          const PageHeader(
+            title: 'Home',
+            subtitle: 'What would you like to do?',
           ),
-        ),
+          const SizedBox(height: Space.lg),
+          Semantics(
+            button: true,
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () =>
+                    Navigator.pushNamed(context, VoiceFeature.route),
+                icon: const Icon(Icons.mic_none, size: 28),
+                label: const Text('Talk to Thunai'),
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.sm),
+          Text(
+            'Speak in Tamil, English or Tanglish.',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (onPrepareAppointment != null) ...[
+            const SizedBox(height: Space.lg),
+            Text('Your appointment', style: theme.textTheme.titleMedium),
+            const SizedBox(height: Space.sm),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onPrepareAppointment,
+                icon: const Icon(Icons.event_note_outlined),
+                label: const Text('Prepare for appointment'),
+              ),
+            ),
+          ],
+          const SizedBox(height: Space.xl),
+          Text('Support', style: theme.textTheme.titleMedium),
+          const SizedBox(height: Space.sm),
+          _HomeAction(
+            title: 'Mood, sharing and memory',
+            description: 'Review your observations and privacy settings.',
+            onTap: () => Navigator.pushNamed(context, SupportFeature.route),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _HomeAction extends StatelessWidget {
-  const _HomeAction({required this.icon, required this.title, required this.description, required this.onTap});
-  final IconData icon;
+  const _HomeAction({
+    required this.title,
+    required this.description,
+    required this.onTap,
+  });
   final String title;
   final String description;
   final VoidCallback onTap;
@@ -100,28 +125,32 @@ class _HomeAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(Space.md),
-          child: Row(children: [
-            CircleAvatar(
-              radius: 28,
-              backgroundColor: theme.colorScheme.primaryContainer,
-              child: Icon(icon, size: 30, color: theme.colorScheme.onPrimaryContainer),
-            ),
-            const SizedBox(width: Space.md),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: theme.textTheme.titleLarge),
-                const SizedBox(height: Space.xs),
-                Text(description, style: theme.textTheme.bodyMedium),
-              ]),
-            ),
-            const Icon(Icons.chevron_right),
-          ]),
+          padding: const EdgeInsets.symmetric(vertical: Space.md),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: Space.xs),
+                    Text(description, style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, size: 28),
+            ],
+          ),
         ),
       ),
     );
@@ -130,7 +159,8 @@ class _HomeAction extends StatelessWidget {
 
 /// Voice route. The shared session opens by itself (no token field, no mock button in the live app).
 /// The patient session is held in memory only and is never compiled into the build, stored or logged.
-typedef VoiceControllerFactory = VoiceController Function(String baseUrl, AuthSession session);
+typedef VoiceControllerFactory =
+    VoiceController Function(String baseUrl, AuthSession session);
 
 class VoiceEntry extends StatefulWidget {
   const VoiceEntry({super.key, this.service, this.controllerFactory});
@@ -149,19 +179,25 @@ class _VoiceEntryState extends State<VoiceEntry> {
     if (factory != null) return factory(_service.baseUrl, session);
     final transport = HttpTransport(_service.baseUrl, session.token);
     final api = HttpVoiceApi(transport);
-    return VoiceController(recorder: MicRecorder(), api: api, conversation: api, player: ReplyPlayer(transport));
+    return VoiceController(
+      recorder: MicRecorder(),
+      api: api,
+      conversation: api,
+      player: ReplyPlayer(transport),
+    );
   }
 
   @override
   Widget build(BuildContext context) => SessionGate(
-        service: _service,
-        role: 'patient',
-        title: 'Voice',
-        builder: (context, session, ended) => _VoiceSession(
-            key: ValueKey(session.token),
-            build: () => _build(session),
-            onAddToNotes: (draft) => openNoteDraft(context, () => NotesApi(session.token), draft)),
-      );
+    service: _service,
+    role: 'patient',
+    title: 'Voice',
+    builder: (context, session, ended) => _VoiceSession(
+      key: ValueKey(session.token),
+      build: () => _build(session),
+      onAddToNotes: (draft) => openNoteDraft(context, () => NotesApi(session.token), draft),
+    ),
+  );
 }
 
 class _VoiceSession extends StatefulWidget {
@@ -206,14 +242,14 @@ class SupportEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SessionGate(
-        service: service ?? AppSession.service,
-        role: role ?? LaunchConfig.role,
-        title: 'Support',
-        builder: (context, session, ended) =>
-            SupportFeature(
-                key: ValueKey(session.token),
-                initialToken: session.token,
-                sendRequest: sendRequest,
-                onSessionEnded: ended),
-      );
+    service: service ?? AppSession.service,
+    role: role ?? LaunchConfig.role,
+    title: 'Support',
+    builder: (context, session, ended) => SupportFeature(
+      key: ValueKey(session.token),
+      initialToken: session.token,
+      sendRequest: sendRequest,
+      onSessionEnded: ended,
+    ),
+  );
 }
