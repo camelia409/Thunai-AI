@@ -289,16 +289,13 @@ class _SupportFeatureState extends State<SupportFeature> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final compactActions =
         MediaQuery.sizeOf(context).width < 420 &&
         MediaQuery.textScalerOf(context).scale(16) > 24;
+    // Background, app bar and title styles come from the shared theme (core/theme.dart).
     return Scaffold(
-      backgroundColor: colors.surfaceContainerLowest,
       appBar: AppBar(
         title: const Text('Support'),
-        titleTextStyle: Theme.of(context).textTheme.titleMedium,
-        backgroundColor: colors.surfaceContainerLowest,
         actions: [
           if (_api != null) ...[
             IconButton(

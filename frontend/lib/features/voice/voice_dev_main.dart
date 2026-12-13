@@ -2,6 +2,7 @@
 // Mock:  flutter run -d chrome -t lib/features/voice/voice_dev_main.dart  (add --dart-define=DENY_MIC=true)
 // Live:  add --dart-define=THUNAI_API_BASE_URL=... --dart-define=THUNAI_TOKEN=... (synthetic demo user only)
 import 'package:flutter/material.dart';
+import '../../core/theme.dart';
 import 'voice_api_client.dart';
 import 'voice_controller.dart';
 import 'voice_live_adapters.dart';
@@ -28,7 +29,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(MaterialApp(
     title: 'Thunai voice preview',
-    theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+    theme: buildThunaiTheme(),
     home: VoiceScreen(controller: _controller()),
   ));
 }

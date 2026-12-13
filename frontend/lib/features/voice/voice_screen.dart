@@ -1,5 +1,7 @@
 // Owner: Janet. Large-button mic screen: tap to speak, tap to stop, transcript shown.
 import 'package:flutter/material.dart';
+import '../../core/theme.dart';
+import '../../shared/widgets.dart';
 import 'voice_controller.dart';
 
 class VoiceScreen extends StatefulWidget {
@@ -76,24 +78,20 @@ class _VoiceScreenState extends State<VoiceScreen> {
           return Scaffold(
             appBar: AppBar(title: const Text('Voice')),
             bottomNavigationBar: c.isMock
-                ? Container(
-                    color: Colors.amber.shade200,
-                    padding: const EdgeInsets.all(10),
-                    child: SafeArea(
-                        child: Text(
-                            key: const Key('mock-banner'),
-                            c.backendMock
-                                ? 'MOCK MODE: connected backend is in mock mode, sample replies, no real AI or voice'
-                                : 'MOCK MODE: sample text and sample replies, no real AI or voice',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontWeight: FontWeight.bold))))
+                ? SafeArea(
+                    child: StatusBanner(
+                        kind: StatusKind.mock,
+                        textKey: const Key('mock-banner'),
+                        message: c.backendMock
+                            ? 'MOCK MODE: connected backend is in mock mode, sample replies, no real AI or voice'
+                            : 'MOCK MODE: sample text and sample replies, no real AI or voice'))
                 : null,
             body: SafeArea(
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(Space.lg),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Wrap(spacing: 8, children: [
                         for (final e in langs.entries)
@@ -116,13 +114,18 @@ class _VoiceScreenState extends State<VoiceScreen> {
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: recording
-                                  ? Colors.red.shade600
+                                  ? Theme.of(context).colorScheme.error
                                   : Theme.of(context).colorScheme.primary,
                             ),
                             child: busy
-                                ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                                ? Center(
+                                    child: CircularProgressIndicator(
+                                        color: Theme.of(context).colorScheme.onPrimary))
                                 : Icon(recording ? Icons.stop : (failed ? Icons.refresh : Icons.mic),
-                                    size: 72, color: Colors.white),
+                                    size: 72,
+                                    color: recording
+                                        ? Theme.of(context).colorScheme.onError
+                                        : Theme.of(context).colorScheme.onPrimary),
                           ),
                         ),
                       ),
@@ -137,8 +140,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
                           controller: _words,
                           maxLines: null,
                           style: Theme.of(context).textTheme.titleLarge,
-                          decoration: const InputDecoration(
-                              labelText: 'What I heard', border: OutlineInputBorder()),
+                          decoration: const InputDecoration(labelText: 'What I heard'),
                         ),
                         const SizedBox(height: 12),
                         Wrap(spacing: 12, children: [
@@ -187,7 +189,6 @@ class _VoiceScreenState extends State<VoiceScreen> {
                           onSubmitted: (_) => _submitTyped(),
                           decoration: InputDecoration(
                             labelText: 'Or type here',
-                            border: const OutlineInputBorder(),
                             counterText: '',
                             suffixIcon: IconButton(
                                 tooltip: 'Send typed message',
