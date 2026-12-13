@@ -7,7 +7,7 @@ Thunai is a Tamil, English, and Tanglish voice companion for people living with 
 | Area | Current implementation |
 | --- | --- |
 | Home | Entry points to Voice and Support. **In review:** a redesigned home with a prominent Talk to Thunai action and an appointment-notes shortcut. |
-| Voice | Android and web conversation screen with recording, transcript review, reply, playback, and visible status and Stop controls. Mock and configured live provider paths are available. |
+| Voice | Android and web conversation screen with recording, transcript review, reply, playback, and visible status and Stop controls. The app uses the configured live providers. The backend's mock mode serves tests and offline API use. |
 | Memory | Opt-in conversation memory, consent-gated recall, and Delete My Memories with confirmation. Successful deletion turns memory consent off. |
 | Support | Patient mood observations and consent controls. Caregivers see observations and trends only while the patient shares mood. |
 | Doctor Visit Notes | **In review:** a notes list, editor and readable summary for the next appointment, plus Add to doctor notes from a voice reply (opens a prefilled editor; nothing is saved until the patient taps Save). Not on main yet. |
@@ -36,15 +36,25 @@ On Windows PowerShell, use `py -m venv .venv` and `.venv\Scripts\python` in plac
 
 The API health check is at `http://127.0.0.1:8000/health`. Open `http://127.0.0.1:8000/docs` for the local API reference. Default configuration uses mock providers, so this startup needs no external API keys. Support data is in memory unless `THUNAI_SQLITE_PATH` is configured. See `.env.example` and `docs/ENVIRONMENT_SETUP.md` for configuration.
 
-In another terminal, run Flutter:
+### Run the app
 
-```bash
-cd frontend
-flutter pub get
-flutter run -d chrome --dart-define=THUNAI_API_BASE_URL=http://127.0.0.1:8000
+The app opens its own short-lived local session, so there is no token to type. Three conditions apply:
+
+- **Live backend.** Against a backend in mock mode, the app stops with a sample-mode notice.
+- **Local sessions enabled.** The backend needs `THUNAI_ENV=demo` and `THUNAI_LOCAL_SESSIONS=patient,caregiver`. Without them the session route does not exist.
+- **Loopback, same-origin requests.** A Flutter Web page served from another port is refused.
+
+The supported path is an Android phone over USB. On Windows, from the repository root:
+
+```powershell
+scripts\start_demo_live.cmd
+scripts\connect_android.cmd
+scripts\build_demo_apk.cmd http://127.0.0.1:8010 install
 ```
 
-The app accepts a signed synthetic demo token at runtime. Generate one from the repository root with `.venv/bin/python scripts/issue_demo_token.py patient_a`. The other demo identities are `patient_b`, `caregiver_a`, and `trusted_a`. For the Android USB demo, live provider setup, and token entry steps, use `docs/DEMO_RUNBOOK.md`. Browser API requests need a local same-origin proxy or an exact local CORS allowlist when Flutter Web and FastAPI use different origins.
+`start_demo_live.cmd` runs the backend on `127.0.0.1:8010` with local sessions enabled. It needs a git-ignored `.env` with your free-tier keys (see `.env.example`) and Ollama with `nomic-embed-text`. `connect_android.cmd` forwards the phone's port 8010 to the laptop with `adb reverse`; run it again after every reconnect. `build_demo_apk.cmd` builds and installs the debug APK. Add `caregiver` as a third argument for a build whose Support screen opens as the caregiver. For one-time setup and troubleshooting, see `docs/DEMO_RUNBOOK.md`.
+
+For direct API calls (for example from `/docs`), issue a synthetic token with `.venv/bin/python scripts/issue_demo_token.py patient_a`. The other demo identities are `patient_b`, `caregiver_a`, and `trusted_a`.
 
 ## Tests
 
