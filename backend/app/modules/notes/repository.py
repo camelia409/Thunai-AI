@@ -33,7 +33,7 @@ class NotesRepository:
     def list(self, patient_id: str, limit: int) -> list[sqlite3.Row]:
         with self.lock:
             return self.db.execute(
-                "select * from appointment_notes where patient_id=? order by created_at, id limit ?",
+                "select * from appointment_notes where patient_id=? order by created_at, rowid limit ?",
                 (patient_id, limit)).fetchall()
 
     def get(self, patient_id: str, note_id: str) -> sqlite3.Row | None:

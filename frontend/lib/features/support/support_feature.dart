@@ -1,3 +1,5 @@
+import '../notes/notes_api.dart';
+import '../notes/notes_feature.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -488,6 +490,22 @@ class _SupportFeatureState extends State<SupportFeature> {
               style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
               icon: const Icon(Icons.mic_none),
               label: const Text('Legacy messages'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              key: const Key('open-notes'),
+              onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => NotesFeature(api: NotesApi(_api!.token)),
+                ),
+              ),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(Icons.edit_note),
+              label: const Text('Notes for my next appointment'),
             ),
           ),
         ],

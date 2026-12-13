@@ -412,6 +412,99 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/InvalidState" }
 
+  # PROPOSED (not yet agreed with Abi): patient-only appointment notes; nothing here is inferred or generated.
+  /v1/support/appointment-notes:
+    get:
+      tags: [support]
+      operationId: listAppointmentNotes
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: The patient's own appointment notes, oldest first.
+      responses:
+        "200":
+          description: Notes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppointmentNoteList" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [support]
+      operationId: createAppointmentNote
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Save a note the patient has reviewed. Ownership comes from the session, never the body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppointmentNoteInput" }
+            example: { text: "Knee pain on stairs", timing: "since last week" }
+      responses:
+        "201":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppointmentNote" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/InvalidState" }
+
+  /v1/support/appointment-notes/summary:
+    get:
+      tags: [support]
+      operationId: getAppointmentNotesSummary
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: A readable list of the patient's saved notes, verbatim. No inference, diagnosis or advice.
+      responses:
+        "200":
+          description: Summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppointmentNotesSummary" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /v1/support/appointment-notes/{note_id}:
+    put:
+      tags: [support]
+      operationId: updateAppointmentNote
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Replace the text and timing of one of the patient's own notes.
+      parameters:
+        - $ref: "#/components/parameters/AppointmentNoteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppointmentNoteInput" }
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppointmentNote" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [support]
+      operationId: deleteAppointmentNote
+      x-owner: Rishi
+      x-roles: [patient]
+      summary: Permanently delete one of the patient's own notes.
+      parameters:
+        - $ref: "#/components/parameters/AppointmentNoteId"
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -433,6 +526,11 @@ components:
       in: path
       required: true
       schema: { $ref: "#/components/schemas/Id" }
+    AppointmentNoteId:
+      name: note_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^apn_[A-Za-z0-9_]{4,40}$" }
 
   responses:
     ValidationError:
@@ -827,3 +925,39 @@ components:
         legacy_id: { $ref: "#/components/schemas/Id" }
         status: { $ref: "#/components/schemas/LegacyStatus" }
         events: { type: array, minItems: 1, items: { $ref: "#/components/schemas/DeliverySimulationEvent" } }
+
+    AppointmentNoteInput:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 1000, description: "Stored exactly as entered (trimmed at the ends)." }
+        timing: { type: [string, "null"], maxLength: 120, description: "Optional, patient-entered." }
+
+    AppointmentNote:
+      type: object
+      additionalProperties: false
+      required: [id, text, timing, created_at, updated_at]
+      properties:
+        id: { type: string, pattern: "^apn_[A-Za-z0-9_]{4,40}$" }
+        text: { type: string }
+        timing: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    AppointmentNoteList:
+      type: object
+      additionalProperties: false
+      required: [items, count]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AppointmentNote" } }
+        count: { type: integer, minimum: 0 }
+
+    AppointmentNotesSummary:
+      type: object
+      additionalProperties: false
+      required: [text, count, note_ids]
+      properties:
+        text: { type: string }
+        count: { type: integer, minimum: 0 }
+        note_ids: { type: array, items: { type: string } }

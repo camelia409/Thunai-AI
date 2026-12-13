@@ -14,6 +14,9 @@ from app.core.llm.gateway import build_gateway
 from app.core.storage.chroma import build_memory_store, prewarm_async
 from app.modules.conversation.router import router as conversation_router
 from app.modules.conversation.service import ConversationServiceImpl
+from app.modules.notes.repository import NotesRepository
+from app.modules.notes.router import build_router as build_notes_router
+from app.modules.notes.service import NotesService
 from app.modules.support.repository import SupportRepository
 from app.modules.support.router import router as support_router
 from app.modules.support.service import SupportService
@@ -53,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(conversation_router)
     app.include_router(voice_router)
     app.include_router(support_router)
+    app.include_router(build_notes_router(NotesService(NotesRepository(support_db_path()))))
     return app
 
 

@@ -86,7 +86,7 @@ class NotesApi {
   Uri _uri([String? tail]) {
     final base = ApiConfig.baseUrl.replaceFirst(RegExp(r'/+$'), '');
     return Uri.parse(
-      '$base/v1/appointment-notes${tail == null ? '' : '/${Uri.encodeComponent(tail)}'}',
+      '$base/v1/support/appointment-notes${tail == null ? '' : '/${Uri.encodeComponent(tail)}'}',
     );
   }
 

@@ -20,12 +20,12 @@ _ID = re.compile(NOTE_ID)
 
 
 def build_router(service: NotesService) -> APIRouter:
-    router = APIRouter(prefix="/v1/appointment-notes", tags=["appointment-notes"])
+    router = APIRouter(prefix="/v1/support/appointment-notes", tags=["appointment-notes"])
 
-    def note_id(id: str = Path(...)) -> str:
-        if not _ID.match(id):
+    def valid_note_id(note_id: str = Path(...)) -> str:
+        if not _ID.match(note_id):
             raise ApiError("NOT_FOUND")
-        return id
+        return note_id
 
     @router.get("", response_model=NoteList)
     def list_notes(caller: CallerContext = Depends(patient)):
@@ -40,13 +40,13 @@ def build_router(service: NotesService) -> APIRouter:
     def create(body: NoteInput, caller: CallerContext = Depends(patient)):
         return service.create(caller, body)
 
-    @router.put("/{id}", response_model=Note)
-    def update(body: NoteInput, id: str = Depends(note_id), caller: CallerContext = Depends(patient)):
-        return service.update(caller, id, body)
+    @router.put("/{note_id}", response_model=Note)
+    def update(body: NoteInput, note_id: str = Depends(valid_note_id), caller: CallerContext = Depends(patient)):
+        return service.update(caller, note_id, body)
 
-    @router.delete("/{id}", status_code=204)
-    def delete(id: str = Depends(note_id), caller: CallerContext = Depends(patient)):
-        service.delete(caller, id)
+    @router.delete("/{note_id}", status_code=204)
+    def delete(note_id: str = Depends(valid_note_id), caller: CallerContext = Depends(patient)):
+        service.delete(caller, note_id)
         return Response(status_code=204)
 
     return router
