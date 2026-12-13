@@ -71,3 +71,14 @@ def test_crisis_reply_follows_the_support_guidance():
     for lang in ("en", "ta", "mixed"):
         assert r[lang].count("?") >= 2  # a safety question and an invitation to talk
         assert "better off" not in r[lang].lower() and "don't worry" not in r[lang].lower()  # no minimising
+
+
+def test_crisis_reply_never_promises_secrecy():
+    """NAMI: do not promise to keep their feelings and plans secret; their long-term safety comes first."""
+    import json
+    from app.core.config import ROOT
+    r = json.loads((ROOT / "configs/prompts/safety_prototype.json").read_text(encoding="utf-8"))["responses"]["crisis_support"]
+    for text in r.values():
+        low = text.lower()
+        assert "secret" not in low and "won't tell" not in low and "will not tell" not in low
+        assert "ரகசியம்" not in text and "rahasiyam" not in low and "ragasiyam" not in low
