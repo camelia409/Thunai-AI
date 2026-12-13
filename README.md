@@ -20,7 +20,6 @@ Items marked **In review** are on the `review/voice-doctor-notes` branch and are
 - `backend/app` contains the FastAPI application and conversation, voice, and support modules.
 - `frontend/lib` contains the Flutter application for Android and web.
 - `contracts/openapi.yaml` defines the API contract.
-- `docs/DEMO_RUNBOOK.md` gives the complete Windows demo procedure with synthetic accounts.
 
 ## Quick start
 
