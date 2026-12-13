@@ -14,7 +14,7 @@ from app.modules.notes.router import build_router
 from app.modules.notes.schemas import MAX_NOTES
 from app.modules.notes.service import NotesService
 
-URL = "/v1/appointment-notes"
+URL = "/v1/support/appointment-notes"
 
 
 def make_app(path=":memory:"):
