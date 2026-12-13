@@ -79,12 +79,15 @@ class MicRecorder implements LevelRecorder {
 }
 
 /// Downloads the reply audio with the patient's token, then plays it from memory.
-class ReplyPlayer implements PlayerPort {
+class ReplyPlayer implements PlayerPort, StartNotifier {
   ReplyPlayer(this.transport);
   final ApiTransport transport;
   final _player = AudioPlayer();
 
   Completer<void>? _playing;
+
+  @override
+  void Function()? onStarted;
 
   /// Returns when the reply has finished or was stopped, so the app can listen again afterwards.
   @override
@@ -93,7 +96,10 @@ class ReplyPlayer implements PlayerPort {
     final finished = _playing = Completer<void>();
     var started = false;
     final sub = _player.onPlayerStateChanged.listen((s) {
-      if (s == PlayerState.playing) started = true;
+      if (s == PlayerState.playing && !started) {
+        started = true;
+        onStarted?.call(); // sound has begun
+      }
       if (started && (s == PlayerState.completed || s == PlayerState.stopped) && !finished.isCompleted) {
         finished.complete();
       }

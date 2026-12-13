@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart';
 
 enum VoiceStage { idle, recording, transcribing, review, replying, done, error }
 
+/// Where the spoken reply is: being made and downloaded, or playing. Independent of the written reply.
+enum AudioPhase { none, preparing, speaking }
+
 enum VoiceError { permissionDenied, silence, network, unknown }
 
 /// Below this the patient is asked to check the words carefully.
@@ -68,6 +71,11 @@ abstract class ConversationPort {
 abstract class PlayerPort {
   Future<void> play(String audioRef);
   Future<void> stop();
+}
+
+/// A player that reports the moment sound actually starts (so the screen can say "Speaking").
+abstract class StartNotifier {
+  set onStarted(void Function()? callback);
 }
 
 /// Sarvam's short-audio limit is 30 s, so recording stops itself just before.
@@ -140,6 +148,9 @@ class VoiceController extends ChangeNotifier {
   Timer? _autoSend;
   bool get autoSending => _autoSend?.isActive ?? false;
   bool playbackFailed = false;
+  AudioPhase audio = AudioPhase.none;
+  /// Bumped for every new turn, replay or recording; late events from an earlier one are ignored.
+  int _turn = 0;
   Timer? _limit;
   StreamSubscription<double>? _levels;
   bool speechHeard = false;
@@ -193,6 +204,8 @@ class VoiceController extends ChangeNotifier {
       reply = null;
       audioRef = null;
     }
+    _turn++; // a new recording ends the previous turn's audio
+    audio = AudioPhase.none;
     try {
       await _stopPlayback();
       await recorder.start();
@@ -332,6 +345,7 @@ class VoiceController extends ChangeNotifier {
     if (stage != VoiceStage.review || words.isEmpty) return;
     transcript = Transcript(words, transcript!.language,
         mock: transcript!.mock, confidence: transcript!.confidence);
+    final turn = ++_turn;
     _set(VoiceStage.replying);
     try {
       reply = await conversation.reply(words, transcript!.language);
@@ -339,34 +353,75 @@ class VoiceController extends ChangeNotifier {
       _set(VoiceStage.review, err: VoiceError.network); // keep the words so they can resend
       return;
     }
+    // The written reply is shown now; the voice follows when it is ready.
+    audioRef = null;
+    playbackFailed = false;
+    audio = AudioPhase.preparing;
+    _set(VoiceStage.done);
     try {
       audioRef = await api.speak(reply!.text, reply!.language);
     } catch (_) {
       audioRef = null; // the written reply is still shown
     }
-    _set(VoiceStage.done);
-    await replay();
+    if (turn != _turn) return; // the patient moved on while the voice was being made
+    await _playReply(turn);
     // The reply has finished playing (or was stopped): listen again, never while it plays.
-    if (stage == VoiceStage.done) await startListening();
+    if (turn == _turn && stage == VoiceStage.done) await startListening();
   }
 
   /// Play (or replay) the spoken reply. The written reply stays visible if this fails.
   Future<void> replay() async {
     if (player == null || audioRef == null) return;
     if (stage == VoiceStage.recording) await _stopListening(); // the mic must not hear the reply
-    playbackFailed = false;
-    try {
-      await player!.play(audioRef!);
-    } catch (_) {
-      playbackFailed = true;
+    await _playReply(++_turn);
+  }
+
+  Future<void> _playReply(int turn) async {
+    final p = player;
+    if (p == null || audioRef == null) {
+      if (turn == _turn) {
+        audio = AudioPhase.none;
+        notifyListeners();
+      }
+      return;
     }
+    playbackFailed = false;
+    audio = AudioPhase.preparing; // downloading the audio
     notifyListeners();
+    if (p is StartNotifier) {
+      (p as StartNotifier).onStarted = () {
+        if (turn != _turn || audio != AudioPhase.preparing) return;
+        audio = AudioPhase.speaking;
+        notifyListeners();
+      };
+    } else {
+      audio = AudioPhase.speaking; // this player cannot tell us when sound starts
+      notifyListeners();
+    }
+    try {
+      await p.play(audioRef!);
+    } catch (_) {
+      if (turn == _turn) playbackFailed = true;
+    }
+    if (p is StartNotifier) (p as StartNotifier).onStarted = null;
+    if (turn == _turn) {
+      audio = AudioPhase.none;
+      notifyListeners();
+    }
   }
 
   /// Silence the spoken reply; the written reply stays.
-  Future<void> stopPlayback() => _stopPlayback();
+  Future<void> stopPlayback() async {
+    _turn++; // anything still pending for this reply is dropped
+    await _stopPlayback();
+    if (stage == VoiceStage.done) await startListening(); // ready for the next turn
+  }
 
   Future<void> _stopPlayback() async {
+    if (audio != AudioPhase.none) {
+      audio = AudioPhase.none;
+      notifyListeners();
+    }
     try {
       await player?.stop();
     } catch (_) {}

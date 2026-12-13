@@ -64,6 +64,8 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
       case VoiceStage.replying:
         return 'Thinking...';
       case VoiceStage.done:
+        if (c.audio == AudioPhase.preparing) return 'Preparing audio…';
+        if (c.audio == AudioPhase.speaking) return 'Speaking';
         return 'Tap the circle to say something else';
       case VoiceStage.error:
         switch (c.error) {
@@ -174,7 +176,7 @@ class _VoiceScreenState extends State<VoiceScreen> with WidgetsBindingObserver {
                                       onPressed: c.replay,
                                       icon: const Icon(Icons.volume_up),
                                       label: const Text('Play again')),
-                                if (c.player != null && c.audioRef != null)
+                                if (c.player != null && (c.audioRef != null || c.audio != AudioPhase.none))
                                   TextButton.icon(
                                       onPressed: c.stopPlayback,
                                       icon: const Icon(Icons.stop),
